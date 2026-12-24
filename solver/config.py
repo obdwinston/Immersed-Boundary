@@ -1,0 +1,130 @@
+import math
+import tomllib
+from dataclasses import dataclass, fields
+
+KINDS = {
+    int: "a whole number",
+    float: "a number",
+    bool: "true or false",
+    str: "text in quotes",
+}
+
+
+@dataclass
+class Config:
+    nx: int
+    ny: int
+    nz: int
+    lx: float
+    kernel: int
+    symmetric: bool
+
+    rho: float
+    mu: float
+
+    width: float
+    height: float
+    eel_length: float
+    head_x: float
+    head_y: float
+    heading: float
+    tethered: bool
+
+    curv_head: float
+    curv_tail: float
+    waves: float
+    freq: float
+    phase0: float
+    ramp_beats: float
+
+    dt: float
+    n_beats: float
+    checkpoint_every: float
+
+    out_dir: str
+    frames_per_beat: int
+    output_start: float
+    save_vorticity: bool
+    save_velocity: bool
+    save_pressure: bool
+    log_per_beat: int
+
+    def __post_init__(self):
+        self.check_types()
+        require(self.nx >= 8 and self.ny >= 8, "nx and ny must be at least 8")
+        self.h = self.lx / self.nx
+        self.ly = self.ny * self.h
+        self.lz = self.nz * self.h
+        self.dV = self.h**2 if self.nz == 1 else self.h**3
+        self.check_values()
+
+        self.steps_per_beat = round(1 / (abs(self.freq) * self.dt))
+        self.n_steps = round(self.n_beats * self.steps_per_beat)
+        self.start_step = round(self.output_start * self.steps_per_beat)
+        self.steps_per_checkpoint = math.inf
+        if self.checkpoint_every > 0:
+            steps = self.checkpoint_every * self.steps_per_beat
+            self.steps_per_checkpoint = max(1, round(steps))
+        self.steps_per_log = math.inf
+        if self.log_per_beat > 0:
+            self.steps_per_log = max(1, round(self.steps_per_beat / self.log_per_beat))
+
+    def check_types(self):
+        for field in fields(self):
+            value = getattr(self, field.name)
+            allowed = (int, float) if field.type is float else (field.type,)
+            kind = KINDS[field.type]
+            require(type(value) in allowed, f"{field.name} = {value!r} must be {kind}")
+
+    def check_values(self):
+        h, lz = self.h, self.lz
+        require(self.nz >= 1, "nz must be at least 1")
+        require(
+            not self.symmetric or (self.nz >= 4 and self.nz % 2 == 0),
+            "symmetric needs a 3D run with an even nz of at least 4",
+        )
+        require(self.lx > 0, "lx must be positive")
+        require(self.kernel in (4, 6), "kernel must be 4 or 6")
+        require(self.rho > 0 and self.mu > 0, "rho and mu must be positive")
+        require(self.freq != 0, "freq must not be zero")
+        require(
+            0 < self.dt * abs(self.freq) <= 0.5,
+            "dt must be positive, and at most half a beat, 0.5/|freq|",
+        )
+        require(self.n_beats > 0, "n_beats must be positive")
+        require(
+            0 < self.eel_length < min(self.lx, self.ly),
+            "eel_length must be positive, and shorter than the box",
+        )
+        require(self.width >= 0, "width must not be negative")
+        require(0 <= self.height < lz, "height must be in [0, lz), lz = nz*lx/nx")
+        require(
+            self.nz == 1 or self.height + self.kernel * h < lz,
+            "in 3D, lz must exceed height + kernel*lx/nx",
+        )
+        require(self.checkpoint_every >= 0, "checkpoint_every must not be negative")
+        require(self.output_start >= 0, "output_start must not be negative")
+        require(self.log_per_beat >= 0, "log_per_beat must not be negative")
+        require(self.frames_per_beat >= 1, "frames_per_beat must be at least 1")
+
+
+def read_config(path):
+    try:
+        with open(path, "rb") as file:
+            groups = tomllib.load(file)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise SystemExit(f"Cannot read {path}: {error}")
+
+    given = {}
+    for name, value in groups.items():
+        given.update(value if isinstance(value, dict) else {name: value})
+    names = {field.name for field in fields(Config)}
+    unknown, missing = given.keys() - names, names - given.keys()
+    require(not unknown, f"unknown: {', '.join(sorted(unknown))}")
+    require(not missing, f"missing: {', '.join(sorted(missing))}")
+    return Config(**given)
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(f"Settings: {message}")
