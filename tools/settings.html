@@ -29,6 +29,10 @@
   h1 { margin: 0; font-size: 22px; font-weight: 700; }
   h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; text-transform: capitalize; }
   #message { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--soft); text-align: right; }
+  #reset { background: none; color: var(--soft); padding-inline: 8px; }
+  .card:has(> #changes) { margin-top: 16px; }
+  .card:has(> #changes:empty) { display: none; }
+  #changes { margin: 0; font: 13px/1.8 var(--mono); white-space: pre-wrap; user-select: all; }
   #message.bad { color: var(--clay); }
   button { padding: 8px 20px; border: 0; border-radius: 8px; background: var(--clay); color: var(--on-clay); font: inherit; font-weight: 700; cursor: pointer; }
   button:disabled { background: var(--line); color: var(--soft); cursor: default; }
@@ -47,7 +51,7 @@
   #plot { height: 226px; }
   #explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 0 40px; margin-top: 8px; }
   form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
-  label { position: relative; display: grid; grid-template: 30px auto / 132px minmax(0, 1fr) 92px 64px; gap: 2px 12px; align-items: center; padding: 7px 0; }
+  label { position: relative; display: grid; grid-template: 30px auto / 124px minmax(0, 1fr) 76px 48px; gap: 2px 12px; align-items: center; padding: 7px 0; }
   label > span { grid-column: 1 / 3; justify-self: start; font: 13px var(--mono); text-decoration: underline dotted 1px var(--line); text-underline-offset: 5px; cursor: help; transition: color .15s; }
   label > span:hover { color: var(--clay); text-decoration-color: currentColor; }
   label > span:has(+ [type=range]) { grid-column: 1; }
@@ -96,7 +100,7 @@
   @media (min-width: 760px) and (min-height: 800px) { header { position: sticky; top: 0; z-index: 1; } }
 </style>
 <header>
-  <div class="bar"><h1>Eel Settings</h1><span id="message" role="status"></span><button id="save" disabled>Save</button></div>
+  <div class="bar"><h1>Eel Settings</h1><span id="message" role="status"></span><button id="reset">Reset</button><button id="save" disabled>Save</button></div>
   <div class="card">
     <canvas id="top" role="img" aria-label="Animated top view of the eel"></canvas>
     <div class="key">
@@ -112,6 +116,10 @@
   <div id="explain"></div>
 </section>
 <form></form>
+<section class="card">
+  <h2>Changes</h2>
+  <pre id="changes"></pre>
+</section>
 <script>
 const SLIDERS = {
   width: [0, 0.12, 0.002], height: [0, 0.12, 0.002], eel_length: [0.1, 0.9, 0.01],
@@ -126,7 +134,7 @@ const SECONDS_PER_TIME_UNIT = 1.5;
 const find = id => document.getElementById(id);
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const values = {};
-let saved = "", preview = null, valid = false, busy = false, waiting = false;
+let groups = {}, saved = {}, preview = null, valid = false, busy = false, waiting = false;
 let phase = 0, last = 0, drawn = -1, sections = 0;
 
 function addElement(parent, tag, properties) {
@@ -218,6 +226,11 @@ function readSettings() {
   return settings;
 }
 
+function describeChanges() {
+  return Object.entries(readSettings()).filter(([name, value]) => value !== saved[name])
+    .map(([name, value]) => `${name} = ${JSON.stringify(value)}`).join("\n");
+}
+
 async function send(path) {
   const body = JSON.stringify({ settings: readSettings(), off_course: values.off_course ?? 0 });
   const reply = await fetch(path, { method: "POST", body });
@@ -228,7 +241,9 @@ async function send(path) {
 function showMessage(text, bad = false) {
   find("message").textContent = text;
   find("message").className = bad ? "bad" : "";
-  find("save").disabled = !valid || JSON.stringify(readSettings()) === saved;
+  const changes = valid ? describeChanges() : "";
+  find("changes").textContent = changes;
+  find("save").disabled = !changes;
 }
 
 async function updatePreview() {
@@ -240,8 +255,7 @@ async function updatePreview() {
       const reply = await send("/preview");
       valid = !reply.error;
       if (valid) showPreview(reply);
-      const changed = JSON.stringify(readSettings()) !== saved;
-      showMessage(reply.error ?? (changed ? "Changes not saved" : ""), !valid);
+      showMessage(reply.error ?? (describeChanges() ? "Changes not saved" : ""), !valid);
     } catch {
       valid = false;
       showMessage("No reply: is tools/settings.py still running?", true);
@@ -449,7 +463,7 @@ function animate(now) {
 }
 
 find("save").onclick = async () => {
-  const sent = JSON.stringify(readSettings());
+  const sent = readSettings();
   try {
     const reply = await send("/save");
     if (reply.saved) saved = sent;
@@ -458,18 +472,26 @@ find("save").onclick = async () => {
     showMessage("Not saved: is tools/settings.py still running?", true);
   }
 };
+find("reset").onclick = () => showSettings(saved);
 onresize = () => { if (preview) { drawn = -1; drawSide(); } };
 document.querySelector("form").onsubmit = event => event.preventDefault();
 
-fetch("/settings").then(reply => reply.json()).then(groups => {
+function showSettings(chosen) {
+  document.querySelector("form").replaceChildren();
+  find("explain").replaceChildren();
   for (const name of new Set([...ORDER.filter(name => name in groups), ...Object.keys(groups)])) {
     const section = addElement(document.querySelector("form"), "section", { className: "card" });
     addElement(section, "h2", { textContent: name });
-    groups[name].forEach(setting => addSetting(section, setting));
+    for (const setting of groups[name]) addSetting(section, { ...setting, value: chosen[setting.name] });
   }
   for (const setting of EXTRAS) addSetting(find("explain"), setting);
-  saved = JSON.stringify(readSettings());
   updatePreview();
+}
+
+fetch("/settings").then(reply => reply.json()).then(reply => {
+  groups = reply;
+  for (const { name, value } of Object.values(groups).flat()) saved[name] = value;
+  showSettings(saved);
   requestAnimationFrame(animate);
 });
 </script>
