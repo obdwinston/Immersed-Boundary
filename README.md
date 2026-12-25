@@ -12,7 +12,7 @@ python3 -m venv .venv
 
 ## Run
 
-The settings are in `input.toml`. The solver uses the GPU if there is one.
+The settings are in `input.toml`. The solver uses the GPU if there is one. An NVIDIA GPU also needs a C compiler, such as `gcc`.
 
 To edit the settings in the browser, with a live view of the eel:
 
@@ -28,6 +28,8 @@ caffeinate -i .venv/bin/python main.py
 ```
 
 To continue a stopped run from its last checkpoint, add `--restart`.
+
+The flow is solved in 32-bit on a Mac GPU and in 64-bit elsewhere. To use 32-bit on any device, add `--precision 32`.
 
 ## Code
 

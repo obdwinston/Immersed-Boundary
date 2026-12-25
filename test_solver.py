@@ -3,11 +3,12 @@ import contextlib
 import io
 import tempfile
 from dataclasses import asdict, replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
-from main import find_device
+from main import find_device, find_precision
 from solver.config import Config
 from solver.simulation import run_simulation
 
@@ -66,23 +67,27 @@ BAD_SETTINGS = {
 def main():
     parser = argparse.ArgumentParser(description="Check the solver on a coarse grid.")
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"))
-    device = parser.parse_args().device or find_device()
-    tolerance = 2e-3 if device == "mps" else 1e-6
+    parser.add_argument("--precision", type=int, choices=(32, 64))
+    args = parser.parse_args()
+    device = args.device or find_device()
+    precision = args.precision or find_precision(device)
+    run_case = partial(run_coarse_case, device, precision)
+    tolerance = 2e-3 if precision == 32 else 1e-6
 
     with tempfile.TemporaryDirectory() as folder:
         for label, changes in CASES.items():
             cfg = replace(COARSE, **changes)
-            whole = run_case(replace(cfg, symmetric=False), device, folder, "whole")
-            half = run_case(cfg, device, folder, "half")
+            whole = run_case(replace(cfg, symmetric=False), folder, "whole")
+            half = run_case(cfg, folder, "half")
             check_results(f"{label}: symmetric run = full run", whole, half, tolerance)
 
-            run_case(replace(cfg, n_beats=0.2), device, folder, "restarted")
-            restarted = run_case(cfg, device, folder, "restarted", restart=True)
+            run_case(replace(cfg, n_beats=0.2), folder, "restarted")
+            restarted = run_case(cfg, folder, "restarted", restart=True)
             check_results(
                 f"{label}: restarted run = one run", half, restarted, tolerance
             )
 
-        run_case(replace(COARSE, n_beats=2.0), device, folder, "long")
+        run_case(replace(COARSE, n_beats=2.0), folder, "long")
         swim = np.loadtxt(Path(folder, "long", "swim.csv"), delimiter=",", skiprows=1)
         expected = {"position": np.array(POSITION_AFTER_TWO_BEATS)}
         found = {"position": swim[-1, 1:3]}
@@ -93,10 +98,10 @@ def main():
     print("All checks passed.")
 
 
-def run_case(cfg, device, folder, name, restart=False):
+def run_coarse_case(device, precision, cfg, folder, name, restart=False):
     out_dir = Path(folder, name)
     with contextlib.redirect_stdout(io.StringIO()):
-        run_simulation(replace(cfg, out_dir=str(out_dir)), device, restart)
+        run_simulation(replace(cfg, out_dir=str(out_dir)), device, precision, restart)
     return read_frames(out_dir / "frames", planes=cfg.nz // 2 + 1)
 
 
