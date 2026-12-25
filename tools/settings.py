@@ -13,7 +13,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from solver.config import Config, read_config
-from solver.eel import Eel
+from solver.eel import Eel, compute_half_thickness
 
 PAGE = Path(__file__).with_suffix(".html")
 PREVIEW_SECTIONS = 128
@@ -142,7 +142,6 @@ def compute_preview(cfg):
     start = math.ceil(cfg.ramp_beats) * period
     times = [start + i * period / PREVIEW_FRAMES for i in range(PREVIEW_FRAMES)]
     s = eel.s / cfg.eel_length
-    profile = torch.sqrt(s) * (1 - s) / (math.sqrt(1 / 3) * 2 / 3)
     return {
         "box": [cfg.lx, cfg.ly],
         "length": cfg.eel_length,
@@ -150,8 +149,8 @@ def compute_preview(cfg):
         "midline": [round_values(eel.compute_midline(t)[:, :2]) for t in times],
         "curvature": [round_values(eel.compute_curvature(t)) for t in times],
         "strongest": max(abs(cfg.curv_head), abs(cfg.curv_tail)),
-        "half_width": round_values(profile * cfg.width / 2),
-        "half_height": round_values(profile * cfg.height / 2),
+        "half_width": round_values(compute_half_thickness(s, cfg.width)),
+        "half_height": round_values(compute_half_thickness(s, cfg.height)),
         "facts": compute_facts(cfg),
     }
 
@@ -161,15 +160,13 @@ def round_values(values):
 
 
 def compute_facts(cfg):
-    reynolds = cfg.rho * abs(cfg.freq) * cfg.eel_length**2 / cfg.mu
-    planes = cfg.nz // 2 + 1 if cfg.symmetric else cfg.nz
     fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
     fields += cfg.save_pressure + 3 * cfg.save_velocity
     steps = cfg.n_steps - cfg.start_step
     frames = max(0, steps * cfg.frames_per_beat // cfg.steps_per_beat + 1)
-    size = 4 * cfg.nx * cfg.ny * planes * fields * frames / 1e9
+    size = 4 * cfg.nx * cfg.ny * cfg.planes * fields * frames / 1e9
     return {
-        "Reynolds number": f"{reynolds:,.0f}",
+        "Reynolds number": f"{cfg.reynolds:,.0f}",
         "Steps per beat": f"{cfg.steps_per_beat:,}",
         "Steps in all": f"{cfg.n_steps:,}",
         "Cells across the eel": f"{cfg.width / cfg.h:.0f}",

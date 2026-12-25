@@ -21,9 +21,8 @@ class Eel:
 
     def set_up_sections(self):
         cfg, s = self.cfg, self.s[:, None, None] / self.cfg.eel_length
-        profile = torch.sqrt(s) * (1 - s) / (math.sqrt(1 / 3) * 2 / 3)
-        half_width = profile * cfg.width / 2 + 1e-9 * cfg.h
-        half_height = profile * cfg.height / 2 + 1e-9 * cfg.h
+        half_width = compute_half_thickness(s, cfg.width) + 1e-9 * cfg.h
+        half_height = compute_half_thickness(s, cfg.height) + 1e-9 * cfg.h
         n, z = self.compute_offsets(cfg.width), self.compute_offsets(cfg.height)
         inside = (n[:, None] / half_width) ** 2 + (z / half_height) ** 2 <= 1
         section, i, j = inside.nonzero(as_tuple=True)
@@ -65,6 +64,10 @@ class Eel:
             self.x_c
             + self.compute_shape(t)[self.on_midline] @ self.compute_rotation().T
         )
+
+
+def compute_half_thickness(s, size):
+    return 0.5 * size * torch.sqrt(s) * (1 - s) / (math.sqrt(1 / 3) * 2 / 3)
 
 
 def compute_direction(angle):
