@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eel Settings</title>
+<link rel="stylesheet" referrerpolicy="no-referrer" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Lato:wght@400;700&display=swap">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#faf9f5, #1f1e1d);
+    --card: light-dark(#ffffff, #292826);
+    --line: light-dark(#e8e6dc, #403e3a);
+    --ink: light-dark(#141413, #faf9f5);
+    --soft: light-dark(#6b6961, #b0aea5);
+    --clay: light-dark(#c15f3c, #d97757);
+    --on-clay: light-dark(#ffffff, #141413);
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; padding: 0 24px 48px; max-width: 1000px;
+    background: var(--page); color: var(--ink);
+    font: 15px/1.45 Lato, system-ui, sans-serif;
+  }
+  header { padding: 20px 0 16px; background: var(--page); }
+  .bar { display: flex; align-items: center; gap: 16px; min-height: 38px; margin-bottom: 12px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; text-transform: capitalize; }
+  #message { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--soft); text-align: right; }
+  #message.bad { color: var(--clay); }
+  button { padding: 8px 20px; border: 0; border-radius: 8px; background: var(--clay); color: var(--on-clay); font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { background: var(--line); color: var(--soft); cursor: default; }
+  .card { padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  canvas { display: block; width: 100%; }
+  #top { aspect-ratio: 2; max-height: min(36vh, 400px); }
+  #side { width: 170px; height: 30px; }
+  .key { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; margin-top: 10px; color: var(--soft); font-size: 13px; }
+  .key div { display: flex; align-items: center; gap: 10px; }
+  .key b { font: 12px var(--mono); }
+  .key i { width: 110px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgb(106 155 204), rgb(163 161 152), rgb(217 119 87)); }
+  dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  dt { color: var(--soft); font-size: 13px; }
+  dd { margin: 0; font: 500 15px var(--mono); }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+  label { display: grid; grid-template: 30px auto / 132px minmax(0, 1fr) 124px; gap: 2px 12px; align-items: center; padding: 7px 0; }
+  label > span { grid-column: 1 / 3; font: 13px var(--mono); }
+  label > span:has(+ [type=range]) { grid-column: 1; }
+  label > small { grid-column: 1 / -1; color: var(--soft); font-size: 13px; }
+  .value { grid-column: 3; }
+  input { min-width: 0; accent-color: var(--clay); }
+  input[type=range] {
+    width: 100%; height: 4px; margin: 0; border-radius: 2px; appearance: none; cursor: pointer;
+    background: linear-gradient(var(--clay) 0 0) 0 / calc(8px + var(--part) * (100% - 16px)) 100% no-repeat var(--line);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    width: 16px; height: 16px; border: 2px solid var(--clay); border-radius: 50%; appearance: none;
+    background: var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / .2); transition: box-shadow .15s;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 16px; height: 16px; box-sizing: border-box; border: 2px solid var(--clay); border-radius: 50%;
+    background: var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / .2); transition: box-shadow .15s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgb(217 119 87 / .2); }
+  input[type=range]:hover::-moz-range-thumb { box-shadow: 0 0 0 5px rgb(217 119 87 / .2); }
+  input[type=number], input[type=text] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; font: 13px var(--mono); text-align: right; appearance: textfield; }
+  input::-webkit-inner-spin-button { appearance: none; }
+  input[type=checkbox] { justify-self: end; width: 16px; height: 16px; margin: 0; }
+  :focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
+  @media (max-width: 560px) {
+    body { padding: 0 12px 24px; }
+    label { grid-template: 30px auto auto / minmax(0, 1fr) 124px; }
+    label > span { grid-area: 1 / 1; }
+    .value { grid-area: 1 / 2; }
+    input[type=range] { grid-area: 2 / 1 / 3 / 3; margin: 10px 0; }
+    label > small { grid-row: 3; }
+  }
+  @media (min-width: 760px) and (min-height: 800px) { header { position: sticky; top: 0; z-index: 1; } }
+</style>
+<header>
+  <div class="bar"><h1>Eel Settings</h1><span id="message" role="status"></span><button id="save" disabled>Save</button></div>
+  <div class="card">
+    <canvas id="top" role="img" aria-label="Animated top view of the eel"></canvas>
+    <div class="key">
+      <div>Preferred curvature <b id="low"></b><i></i><b id="high"></b></div>
+      <div>Side view <canvas id="side" role="img" aria-label="Side view of the straight eel"></canvas></div>
+    </div>
+    <dl id="facts"></dl>
+  </div>
+</header>
+<form></form>
+<script>
+const SLIDERS = {
+  width: [0, 0.12, 0.002], height: [0, 0.12, 0.002], eel_length: [0.1, 0.9, 0.01],
+  head_x: [0, 1, 0.01], head_y: [0, 1, 0.01], heading: [0, 360, 5],
+  curv_head: [0, 30, 0.5], curv_tail: [0, 30, 0.5], waves: [0, 3, 0.05],
+  freq: [0.25, 3, 0.05], phase0: [0, 360, 5], ramp_beats: [0, 5, 0.25],
+};
+const ORDER = ["muscle", "body", "domain", "output", "run", "fluid"];
+const LOW = [106, 155, 204], MIDDLE = [163, 161, 152], HIGH = [217, 119, 87];
+const SECONDS_PER_TIME_UNIT = 1.5;
+const find = id => document.getElementById(id);
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const values = {};
+let saved = "", preview = null, valid = false, busy = false, waiting = false;
+let phase = 0, last = 0, drawn = -1;
+
+function addElement(parent, tag, properties) {
+  const element = Object.assign(document.createElement(tag), properties);
+  parent.append(element);
+  return element;
+}
+
+function fillSlider(slider) {
+  slider.style.setProperty("--part", (slider.value - slider.min) / (slider.max - slider.min));
+}
+
+function addSetting(section, { name, value, hint }) {
+  values[name] = value;
+  const label = addElement(section, "label");
+  addElement(label, "span", { textContent: name });
+  const change = next => { values[name] = next; updatePreview(); };
+  if (typeof value === "boolean") {
+    const box = addElement(label, "input", { type: "checkbox", className: "value", checked: value });
+    box.oninput = () => change(box.checked);
+  } else if (typeof value === "string") {
+    const box = addElement(label, "input", { type: "text", className: "value", value });
+    box.oninput = () => change(box.value);
+  } else {
+    const range = SLIDERS[name];
+    let slider;
+    if (range) {
+      const [min, max, step] = range;
+      slider = addElement(label, "input", { type: "range", min, max, step: "any", value });
+      slider.setAttribute("aria-label", `${name} slider`);
+      fillSlider(slider);
+      slider.oninput = () => {
+        fillSlider(slider);
+        box.value = Number((Math.round(slider.value / step) * step).toPrecision(6));
+        change(Number(box.value));
+      };
+    }
+    const box = addElement(label, "input", { type: "number", step: range ? range[2] : "any", className: "value", value });
+    box.oninput = () => {
+      if (slider) {
+        slider.value = box.value;
+        fillSlider(slider);
+      }
+      change(box.value === "" ? null : Number(box.value));
+    };
+  }
+  addElement(label, "small", { textContent: hint });
+}
+
+async function send(path) {
+  const reply = await fetch(path, { method: "POST", body: JSON.stringify(values) });
+  if (!reply.ok) throw new Error(reply.statusText);
+  return reply.json();
+}
+
+function showMessage(text, bad = false) {
+  find("message").textContent = text;
+  find("message").className = bad ? "bad" : "";
+  find("save").disabled = !valid || JSON.stringify(values) === saved;
+}
+
+async function updatePreview() {
+  if (busy) { waiting = true; return; }
+  busy = true;
+  do {
+    waiting = false;
+    try {
+      const reply = await send("/preview");
+      valid = !reply.error;
+      if (valid) showPreview(reply);
+      const changed = JSON.stringify(values) !== saved;
+      showMessage(reply.error ?? (changed ? "Changes not saved" : ""), !valid);
+    } catch {
+      valid = false;
+      showMessage("No reply: is tools/settings.py still running?", true);
+    }
+  } while (waiting);
+  busy = false;
+}
+
+function showPreview(reply) {
+  preview = reply;
+  drawn = -1;
+  find("low").textContent = -reply.strongest;
+  find("high").textContent = reply.strongest;
+  find("facts").replaceChildren();
+  for (const [name, fact] of Object.entries(reply.facts)) {
+    const item = addElement(find("facts"), "div");
+    addElement(item, "dt", { textContent: name });
+    addElement(item, "dd", { textContent: fact });
+  }
+  drawSide();
+}
+
+function clearCanvas(canvas) {
+  const { clientWidth: width, clientHeight: height } = canvas, pen = canvas.getContext("2d");
+  canvas.width = width * devicePixelRatio;
+  canvas.height = height * devicePixelRatio;
+  pen.scale(devicePixelRatio, devicePixelRatio);
+  return { pen, width, height };
+}
+
+function mixColour(value) {
+  const amount = Math.min(1, Math.abs(value)), end = value < 0 ? LOW : HIGH;
+  return `rgb(${MIDDLE.map((m, i) => Math.round(m + amount * (end[i] - m))).join(" ")})`;
+}
+
+function computeEdges(midline, half) {
+  return midline.map(([x, y], i) => {
+    const [x0, y0] = midline[Math.max(0, i - 1)];
+    const [x1, y1] = midline[Math.min(midline.length - 1, i + 1)];
+    const size = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const nx = -(y1 - y0) / size * half[i], ny = (x1 - x0) / size * half[i];
+    return [x + nx, y + ny, x - nx, y - ny];
+  });
+}
+
+function drawBody(pen, edges, colours) {
+  pen.lineWidth = 1;
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const [a, b, c, d] = edges[i], [e, f, g, h] = edges[i + 1];
+    pen.fillStyle = pen.strokeStyle = colours(i);
+    pen.beginPath();
+    pen.moveTo(a, b); pen.lineTo(e, f); pen.lineTo(g, h); pen.lineTo(c, d);
+    pen.closePath(); pen.fill(); pen.stroke();
+  }
+}
+
+function drawEel(frame) {
+  const { pen, width, height } = clearCanvas(find("top"));
+  const [lx, ly] = preview.box, scale = Math.min((width - 2) / lx, (height - 2) / ly);
+  const left = (width - lx * scale) / 2, bottom = (height + ly * scale) / 2;
+  pen.beginPath();
+  pen.rect(left, bottom - ly * scale, lx * scale, ly * scale);
+  pen.clip();
+  const midline = preview.midline[frame].map(([x, y]) => [x * scale, -y * scale]);
+  const edges = computeEdges(midline, preview.half_width.map(w => Math.max(w * scale, 0.5)));
+  const strongest = preview.strongest || 1, curvature = preview.curvature[frame];
+  for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+    pen.save();
+    pen.translate(left + i * lx * scale, bottom + j * ly * scale);
+    drawBody(pen, edges, k => mixColour(curvature[k] / strongest));
+    pen.restore();
+  }
+}
+
+function drawSide() {
+  const { pen, width, height } = clearCanvas(find("side"));
+  const count = preview.half_height.length - 1, tallest = 2 * Math.max(...preview.half_height);
+  const scale = Math.min((width - 2) / preview.length, (height - 2) / tallest);
+  const start = width - 1 - preview.length * scale;
+  const midline = preview.half_height.map((_, i) => [start + i / count * preview.length * scale, height / 2]);
+  const edges = computeEdges(midline, preview.half_height.map(h => Math.max(h * scale, 0.5)));
+  drawBody(pen, edges, () => mixColour(0));
+}
+
+function animate(now) {
+  if (preview) {
+    if (!still) phase = (phase + (now - last) / 1000 / SECONDS_PER_TIME_UNIT / preview.period) % 1;
+    const frame = Math.floor(phase * preview.midline.length);
+    if (frame !== drawn) drawEel(drawn = frame);
+  }
+  last = now;
+  requestAnimationFrame(animate);
+}
+
+find("save").onclick = async () => {
+  const sent = JSON.stringify(values);
+  try {
+    const reply = await send("/save");
+    if (reply.saved) saved = sent;
+    showMessage(reply.error ?? `Saved to ${reply.saved}`, !!reply.error);
+  } catch {
+    showMessage("Not saved: is tools/settings.py still running?", true);
+  }
+};
+onresize = () => { if (preview) { drawn = -1; drawSide(); } };
+document.querySelector("form").onsubmit = event => event.preventDefault();
+
+fetch("/settings").then(reply => reply.json()).then(groups => {
+  for (const name of new Set([...ORDER.filter(name => name in groups), ...Object.keys(groups)])) {
+    const section = addElement(document.querySelector("form"), "section", { className: "card" });
+    addElement(section, "h2", { textContent: name });
+    groups[name].forEach(setting => addSetting(section, setting));
+  }
+  saved = JSON.stringify(values);
+  updatePreview();
+  requestAnimationFrame(animate);
+});
+</script>
+</html>
