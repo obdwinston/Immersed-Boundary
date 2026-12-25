@@ -49,9 +49,15 @@ class Fluid:
         return u_half
 
     def apply_force(self, f):
+        divergence = sum(
+            self.compute_derivative(f_i, i, ODD_IN_Z[i]) for i, f_i in enumerate(f)
+        )
+        p_hat = self.inverse_div_grad_hat * apply_fft(divergence, self.cfg.symmetric)
+        self.p_hat = self.p_hat + p_hat
+        p = apply_inverse_fft(p_hat, self.shape, self.cfg.symmetric)
         for i, f_i in enumerate(f):
-            self.u[i] = self.u[i] + self.cfg.dt / self.cfg.rho * f_i
-        self.p_hat = self.p_hat + self.solve_stokes(self.u, 0)
+            net_force = f_i - self.compute_derivative(p, i)
+            self.u[i] = self.u[i] + self.cfg.dt / self.cfg.rho * net_force
 
     def solve_stokes(self, u, half_nu_dt):
         dt, rho, symmetric = self.cfg.dt, self.cfg.rho, self.cfg.symmetric
@@ -71,15 +77,15 @@ class Fluid:
 
     def compute_advection(self, u):
         sides = [self.find_neighbours(u_i, odd) for u_i, odd in zip(u, ODD_IN_Z)]
-        adv = []
-        for carried in sides:
-            total = torch.zeros_like(u[0])
-            for axis, carrier in enumerate(u):
+        adv = [torch.zeros_like(u_i) for u_i in u]
+        scale = 1 / (4 * self.cfg.h)
+        for axis, carrier in enumerate(u):
+            carrier_after, carrier_before = sides[axis][axis]
+            flow_after, flow_before = carrier + carrier_after, carrier + carrier_before
+            for adv_i, carried in zip(adv, sides):
                 after, before = carried[axis]
-                carrier_after, carrier_before = sides[axis][axis]
-                total += after * (carrier + carrier_after)
-                total -= before * (carrier + carrier_before)
-            adv.append(total / (4 * self.cfg.h))
+                adv_i.addcmul_(after, flow_after, value=scale)
+                adv_i.addcmul_(before, flow_before, value=-scale)
         return adv
 
     def compute_laplacian(self, a, odd):
@@ -90,8 +96,10 @@ class Fluid:
         return total / self.cfg.h**2
 
     def compute_velocity_gradient(self, component, axis):
-        u_i, odd = self.u[component], ODD_IN_Z[component]
-        after, before = self.find_neighbours(u_i, odd)[axis]
+        return self.compute_derivative(self.u[component], axis, ODD_IN_Z[component])
+
+    def compute_derivative(self, a, axis, odd=False):
+        after, before = self.find_neighbours(a, odd)[axis]
         return (after - before) / (2 * self.cfg.h)
 
     def compute_vorticity(self):
