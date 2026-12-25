@@ -16,6 +16,7 @@ def save_checkpoint(cfg, state, fluid, eel):
         "u": [u_i.clone() for u_i in fluid.u],
         "x_c": eel.x_c,
         "theta": eel.theta,
+        "steering": eel.steering,
     }
     torch.save(contents, unfinished)
     unfinished.replace(path)
@@ -36,4 +37,5 @@ def load_checkpoint(cfg, fluid, eel):
         raise SystemExit(f"Not the same as in {path}: {', '.join(changed)}")
     fluid.u = [field.to(u_i) for field, u_i in zip(saved["u"], fluid.u)]
     eel.x_c, eel.theta = saved["x_c"].to(eel.x_c), saved["theta"]
+    eel.steering = saved.get("steering", eel.steering)
     return SimpleNamespace(**saved["state"])
