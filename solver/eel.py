@@ -43,13 +43,13 @@ class Eel:
         return ramp * A * torch.sin(phase) + kappa_0
 
     def compute_steering(self, t):
-        start, before, after = self.steering
-        blend = compute_smooth_step(min(1, abs(self.cfg.freq) * (t - start)))
-        return before + blend * (after - before)
+        start, kappa_s, target = self.steering
+        t_s = min(1, abs(self.cfg.freq) * (t - start))
+        return kappa_s + compute_smooth_step(t_s) * (target - kappa_s)
 
     def steer_course(self, t, beta):
-        kappa_0 = self.cfg.steer_gain * math.radians(beta)
-        self.steering = t, self.compute_steering(t), kappa_0
+        target = self.cfg.steer_gain * math.radians(beta)
+        self.steering = t, self.compute_steering(t), target
 
     def compute_shape(self, t):
         psi = self.integrate(compute_midpoints(self.compute_curvature(t)))

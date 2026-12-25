@@ -41,7 +41,7 @@ The flow is solved in 32-bit on a Mac GPU and in 64-bit elsewhere. To use 32-bit
 | `solver/fluid.py`      | Fluid: advection, viscosity and pressure                       |
 | `solver/operators.py`  | Grid operations, each merged into one pass on a GPU            |
 | `solver/fft.py`        | Fourier transforms                                             |
-| `solver/eel.py`        | Eel: shape and deformation                                     |
+| `solver/eel.py`        | Eel: shape, deformation and steering                           |
 | `solver/stencil.py`    | Interpolation and force spreading between the eel and the grid |
 | `solver/config.py`     | Settings                                                       |
 | `solver/output.py`     | Saved results and progress table                               |
@@ -61,16 +61,6 @@ For a review on the kinematics, see [this](docs/kinematics.png).
 
 ![Body shape](docs/deformation.png)
 
-### Steering
-
-The eel holds its course when `steer_gain` is greater than 0. At the end of each beat, the direction of travel over that beat is compared with `heading`. A constant curvature $`\kappa_0`$ is then added along the whole body, which turns the eel back towards its course.
-
-```math
-\kappa(s, t) = \mathrm{ramp}(t)\,A(s)\,\sin\left(2\pi\left(\frac{ks}{\ell} - ft\right) + \phi_0\right) + \kappa_0, \qquad \kappa_0 = K \beta
-```
-
-The change in $`\kappa_0`$ is spread smoothly over the next beat, so that the body never moves suddenly. Steering starts one beat after the ramp ends. A value of 3 is recommended for `steer_gain`.
-
 ## Notation
 
 Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time $`\mathrm{T}`$.
@@ -89,11 +79,13 @@ Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time 
 | $`Q`$                                      | Q-criterion, positive where rotation exceeds strain                 | $`\mathrm{T^{-2}}`$            |
 | $`\rho`$                                   | Fluid density                                                       | $`\mathrm{M\,L^{-3}}`$         |
 | $`\mu`$                                    | Dynamic viscosity                                                   | $`\mathrm{M\,L^{-1}\,T^{-1}}`$ |
-| $`\kappa`$                                 | Preferred curvature of the midline                                  | $`\mathrm{L^{-1}}`$            |
+| $`\kappa`$                                 | Prescribed curvature of the midline                                 | $`\mathrm{L^{-1}}`$            |
 | $`A(s)`$                                   | Curvature amplitude, growing from head to tail                      | $`\mathrm{L^{-1}}`$            |
-| $`\kappa_0`$                               | Curvature added along the whole body to steer the eel               | $`\mathrm{L^{-1}}`$            |
+| $`\kappa_0`$                               | Steering curvature, added along the whole body                      | $`\mathrm{L^{-1}}`$            |
+| $`\kappa_\mathrm{s}`$                      | Steering curvature at the start of the current beat                 | $`\mathrm{L^{-1}}`$            |
+| $`t_\mathrm{s}`$                           | Fraction of the current beat completed, from 0 to 1                 | —                              |
 | $`K`$                                      | Steering strength, given as `steer_gain`                            | $`\mathrm{L^{-1}}`$            |
-| $`\beta`$                                  | Angle from `heading` to the direction of travel, anticlockwise      | $`\mathrm{rad}`$               |
+| $`\beta`$                                  | Angle from `heading` to the direction of travel over the last beat, anticlockwise, zero until one beat after the ramp | $`\mathrm{rad}`$               |
 | $`k`$                                      | Number of waves along the body                                      | —                              |
 | $`f`$                                      | Tail-beat frequency                                                 | $`\mathrm{T^{-1}}`$            |
 | $`\phi_0`$                                 | Phase of the wave at $`t = 0`$, given in degrees as `phase0`        | $`\mathrm{rad}`$               |
@@ -107,7 +99,7 @@ Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time 
 | $`\psi`$                                   | Midline angle in the body frame                                     | $`\mathrm{rad}`$               |
 | $`\mathbf{m}`$                             | Midline position in the body frame, from the head                   | $`\mathrm{L}`$                 |
 | $`\mathbf{r}_\mathrm{d}`$                  | Body point position in the body frame, from the centroid            | $`\mathrm{L}`$                 |
-| $`B`$                                      | Body region in $`(s, n, z)`$                                        | —                              |
+| $`B`$                                      | Body region in $`(s, n, z)`$, or the body frame as a subscript of a derivative | —                              |
 | $`\lvert B \rvert`$                        | Body volume                                                         | $`\mathrm{L^3}`$               |
 | $`\mathrm{d}V`$                            | Volume element, $`\mathrm{d}n\,\mathrm{d}z\,\mathrm{d}s`$           | $`\mathrm{L^3}`$               |
 | $`F`$                                      | Lab frame                                                           | —                              |

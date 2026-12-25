@@ -16,7 +16,7 @@ height = 0.04            # maximum body thickness along z, 0 for a 2D run [L]
 eel_length = 0.4         # eel length [L]
 head_x = 0.3             # initial head x-position [L]
 head_y = 0.25            # initial head y-position [L]
-heading = 180.0          # initial direction the head points, from +x anticlockwise [deg]
+heading = 180.0          # initial direction the head points, and the course held by steering, from +x anticlockwise [deg]
 tethered = false         # hold the body in place to measure thrust [-]
 
 [muscle]
