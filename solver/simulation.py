@@ -18,10 +18,10 @@ from solver.timestep import advance_step
 
 
 @torch.inference_mode()
-def run_simulation(cfg, device, restart=False):
-    fluid = Fluid(cfg, device, torch.float32 if device == "mps" else torch.float64)
+def run_simulation(cfg, device, precision, restart=False):
+    fluid = Fluid(cfg, device, torch.float32 if precision == 32 else torch.float64)
     eel = Eel(cfg, "cpu" if device == "mps" else device)
-    print_summary(cfg, device, eel)
+    print_summary(cfg, device, precision, eel)
 
     state = (
         load_checkpoint(cfg, fluid, eel) if restart else set_up_state(cfg, fluid, eel)
@@ -54,11 +54,11 @@ def run_simulation(cfg, device, restart=False):
     print(f"Done: the results are in {cfg.out_dir}")
 
 
-def print_summary(cfg, device, eel):
+def print_summary(cfg, device, precision, eel):
     for name, value in asdict(cfg).items():
         print(f"{name:<17}= {value}")
     reynolds = cfg.rho * abs(cfg.freq) * cfg.eel_length**2 / cfg.mu
-    print(f"Device: {device}")
+    print(f"Device: {device}, {precision}-bit")
     print(f"Reynolds number rho*|freq|*eel_length^2/mu: {reynolds:.0f}")
     print(f"Body points: {len(eel.section)}")
     print(f"Time steps: {cfg.n_steps}")
