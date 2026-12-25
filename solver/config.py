@@ -36,6 +36,7 @@ class Config:
     freq: float
     phase0: float
     ramp_beats: float
+    steer_gain: float
 
     dt: float
     n_beats: float
@@ -104,6 +105,7 @@ class Config:
             self.nz == 1 or self.height + self.kernel * h < lz,
             "in 3D, lz must exceed height + kernel*lx/nx",
         )
+        require(self.steer_gain >= 0, "steer_gain must not be negative")
         require(self.checkpoint_every >= 0, "checkpoint_every must not be negative")
         require(self.output_start >= 0, "output_start must not be negative")
         require(self.log_per_beat >= 0, "log_per_beat must not be negative")

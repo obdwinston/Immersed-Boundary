@@ -61,6 +61,16 @@ For a review on the kinematics, see [this](docs/kinematics.png).
 
 ![Body shape](docs/deformation.png)
 
+### Steering
+
+The eel holds its course when `steer_gain` is greater than 0. At the end of each beat, the direction of travel over that beat is compared with `heading`. A constant curvature $`\kappa_0`$ is then added along the whole body, which turns the eel back towards its course.
+
+```math
+\kappa(s, t) = \mathrm{ramp}(t)\,A(s)\,\sin\left(2\pi\left(\frac{ks}{\ell} - ft\right) + \phi_0\right) + \kappa_0, \qquad \kappa_0 = K \beta
+```
+
+The change in $`\kappa_0`$ is spread smoothly over the next beat, so that the body never moves suddenly. Steering starts one beat after the ramp ends. A value of 3 is recommended for `steer_gain`.
+
 ## Notation
 
 Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time $`\mathrm{T}`$.
@@ -70,13 +80,20 @@ Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time 
 | $`t`$                                      | Time                                                                | $`\mathrm{T}`$                 |
 | $`\Delta t`$                               | Time step                                                           | $`\mathrm{T}`$                 |
 | $`\mathbf{x}`$                             | Position on the fluid grid                                          | $`\mathrm{L}`$                 |
+| $`l_x`$, $`l_y`$, $`l_z`$                  | Box lengths                                                         | $`\mathrm{L}`$                 |
+| $`n_x`$, $`n_y`$, $`n_z`$                  | Numbers of grid cells                                               | —                              |
 | $`h`$                                      | Grid spacing, $`l_x/n_x`$                                           | $`\mathrm{L}`$                 |
 | $`\mathbf{u}`$                             | Fluid velocity                                                      | $`\mathrm{L\,T^{-1}}`$         |
 | $`p`$                                      | Pressure                                                            | $`\mathrm{M\,L^{-1}\,T^{-2}}`$ |
+| $`\boldsymbol{\omega}`$                    | Vorticity                                                           | $`\mathrm{T^{-1}}`$            |
+| $`Q`$                                      | Q-criterion, positive where rotation exceeds strain                 | $`\mathrm{T^{-2}}`$            |
 | $`\rho`$                                   | Fluid density                                                       | $`\mathrm{M\,L^{-3}}`$         |
 | $`\mu`$                                    | Dynamic viscosity                                                   | $`\mathrm{M\,L^{-1}\,T^{-1}}`$ |
 | $`\kappa`$                                 | Preferred curvature of the midline                                  | $`\mathrm{L^{-1}}`$            |
 | $`A(s)`$                                   | Curvature amplitude, growing from head to tail                      | $`\mathrm{L^{-1}}`$            |
+| $`\kappa_0`$                               | Curvature added along the whole body to steer the eel               | $`\mathrm{L^{-1}}`$            |
+| $`K`$                                      | Steering strength, given as `steer_gain`                            | $`\mathrm{L^{-1}}`$            |
+| $`\beta`$                                  | Angle from `heading` to the direction of travel, anticlockwise      | $`\mathrm{rad}`$               |
 | $`k`$                                      | Number of waves along the body                                      | —                              |
 | $`f`$                                      | Tail-beat frequency                                                 | $`\mathrm{T^{-1}}`$            |
 | $`\phi_0`$                                 | Phase of the wave at $`t = 0`$, given in degrees as `phase0`        | $`\mathrm{rad}`$               |

@@ -10,6 +10,7 @@ class Eel:
         n_sections = round(cfg.eel_length / cfg.h) + 1
         self.s = cfg.eel_length / (n_sections - 1) * torch.arange(n_sections).to(self.k)
         self.section, self.n, self.z = self.set_up_sections()
+        self.steering = 0.0, 0.0, 0.0
         self.on_midline = ((self.n == 0) & (self.z == 0)).flatten()
 
         heading = math.radians(cfg.heading)
@@ -35,10 +36,20 @@ class Eel:
     def compute_curvature(self, t):
         cfg, s = self.cfg, self.s / self.cfg.eel_length
         t_r = min(1, abs(cfg.freq) * t / cfg.ramp_beats) if cfg.ramp_beats > 0 else 1
-        ramp = t_r**2 * (3 - 2 * t_r)
+        ramp = compute_smooth_step(t_r)
         A = cfg.curv_head + (cfg.curv_tail - cfg.curv_head) * s
         phase = 2 * math.pi * (cfg.waves * s - cfg.freq * t) + math.radians(cfg.phase0)
-        return ramp * A * torch.sin(phase)
+        kappa_0 = self.compute_steering(t)
+        return ramp * A * torch.sin(phase) + kappa_0
+
+    def compute_steering(self, t):
+        start, before, after = self.steering
+        blend = compute_smooth_step(min(1, abs(self.cfg.freq) * (t - start)))
+        return before + blend * (after - before)
+
+    def steer_course(self, t, beta):
+        kappa_0 = self.cfg.steer_gain * math.radians(beta)
+        self.steering = t, self.compute_steering(t), kappa_0
 
     def compute_shape(self, t):
         psi = self.integrate(compute_midpoints(self.compute_curvature(t)))
@@ -68,6 +79,10 @@ class Eel:
 
 def compute_half_thickness(s, size):
     return 0.5 * size * torch.sqrt(s) * (1 - s) / (math.sqrt(1 / 3) * 2 / 3)
+
+
+def compute_smooth_step(fraction):
+    return fraction**2 * (3 - 2 * fraction)
 
 
 def compute_direction(angle):

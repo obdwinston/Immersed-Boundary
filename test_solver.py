@@ -34,6 +34,7 @@ COARSE = Config(
     freq=1.0,
     phase0=0.0,
     ramp_beats=0.2,
+    steer_gain=0.0,
     dt=0.004,
     n_beats=0.4,
     checkpoint_every=0.2,
@@ -49,6 +50,7 @@ CASES = {
     "free": {},
     "free, 6-point kernel": {"kernel": 6},
     "tethered": {"tethered": True, "heading": 30.0, "head_x": 0.7},
+    "steered": {"steer_gain": 3.0, "n_beats": 4.4},
 }
 POSITION_AFTER_TWO_BEATS = 0.442492, 0.252088
 BAD_SETTINGS = {
@@ -81,7 +83,7 @@ def main():
             half = run_case(cfg, folder, "half")
             check_results(f"{label}: symmetric run = full run", whole, half, tolerance)
 
-            run_case(replace(cfg, n_beats=0.2), folder, "restarted")
+            run_case(replace(cfg, n_beats=cfg.n_beats / 2), folder, "restarted")
             restarted = run_case(cfg, folder, "restarted", restart=True)
             check_results(
                 f"{label}: restarted run = one run", half, restarted, tolerance

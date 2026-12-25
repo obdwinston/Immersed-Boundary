@@ -44,6 +44,8 @@ def run_simulation(cfg, device, precision, restart=False):
         if step % cfg.steps_per_beat == 0:
             speed, angle, thrust = finish_beat(cfg, state, eel)
             table.add_beat(step, speed, angle, thrust)
+            if step >= (cfg.ramp_beats + 1) * cfg.steps_per_beat:
+                eel.steer_course(t, angle)
             warn_if_nearly_unstable(cfg, fluid)
         elif step % cfg.steps_per_log == 0:
             table.add_step(step)
