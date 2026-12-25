@@ -14,6 +14,14 @@ python3 -m venv .venv
 
 The settings are in `input.toml`. The solver uses the GPU if there is one.
 
+To edit the settings in the browser, with a live view of the eel:
+
+```bash
+.venv/bin/python tools/settings.py
+```
+
+To run the solver and make the video:
+
 ```bash
 caffeinate -i .venv/bin/python main.py
 .venv/bin/python tools/animate.py --dpi 320 --zen
@@ -35,6 +43,8 @@ To continue a stopped run from its last checkpoint, add `--restart`.
 | `solver/config.py`     | Settings                                                       |
 | `solver/output.py`     | Saved results and progress table                               |
 | `solver/checkpoint.py` | Checkpoints                                                    |
+| `tools/settings.py`    | Settings editor                                                |
+| `tools/settings.html`  | Page of the settings editor                                    |
 | `tools/animate.py`     | Animation: reads the results and writes the video              |
 | `tools/frame.py`       | Drawing of one frame                                           |
 | `tools/surfaces.py`    | 3D surfaces of the vortices and the eel                        |

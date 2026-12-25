@@ -1,0 +1,181 @@
+import argparse
+import json
+import math
+import re
+import sys
+import tomllib
+import webbrowser
+from copy import copy
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+from solver.config import Config, read_config
+from solver.eel import Eel
+
+PAGE = Path(__file__).with_suffix(".html")
+PREVIEW_SECTIONS = 128
+PREVIEW_FRAMES = 90
+VALUE = r"""("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#]+)"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Edit the settings in the browser.")
+    parser.add_argument(
+        "settings",
+        nargs="?",
+        default="input.toml",
+        help="settings file (default: input.toml)",
+    )
+    path = Path(parser.parse_args().settings)
+    read_config(path)
+    torch.set_num_threads(1)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.settings_path = path
+    address = f"http://127.0.0.1:{server.server_port}"
+    print(f"Editing {path} at {address} (press Ctrl+C to stop)")
+    webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/":
+            self.reply(PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/settings":
+            self.reply_json(read_groups(self.server.settings_path))
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        own_page = f"http://127.0.0.1:{self.server.server_port}"
+        if self.headers["Origin"] != own_page:
+            self.send_error(403)
+            return
+        values = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        try:
+            cfg = Config(**values)
+            if self.path == "/save":
+                save_values(self.server.settings_path, values)
+                self.reply_json({"saved": str(self.server.settings_path)})
+            else:
+                self.reply_json(compute_preview(cfg))
+        except SystemExit as error:
+            self.reply_json({"error": str(error).removeprefix("Settings: ")})
+
+    def reply_json(self, contents):
+        self.reply(json.dumps(contents).encode(), "application/json")
+
+    def reply(self, body, kind):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def read_groups(path):
+    text = path.read_text()
+    return {
+        group: [
+            {"name": name, "value": value, "hint": find_hint(text, name)}
+            for name, value in settings.items()
+        ]
+        for group, settings in tomllib.loads(text).items()
+    }
+
+
+def find_hint(text, name):
+    line = re.search(rf"^{name} *= *{VALUE} *# *(.*)$", text, re.MULTILINE)
+    return line[2] if line else ""
+
+
+def save_values(path, values):
+    text = path.read_text()
+    for settings in tomllib.loads(text).values():
+        for name, old in settings.items():
+            if values[name] != old:
+                text = replace_value(text, name, format_value(values[name], old))
+    saved = {}
+    for settings in tomllib.loads(text).values():
+        saved.update(settings)
+    if saved != values:
+        raise SystemExit(f"{path} was not saved: edit it by hand")
+    path.write_text(text)
+
+
+def format_value(value, old):
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    return repr(float(value) if isinstance(old, float) else value)
+
+
+def replace_value(text, name, value):
+    def replace_line(line):
+        start, old, gap = line.groups()
+        return start + value.ljust(len(old + gap) - 1) + gap[:1]
+
+    return re.sub(
+        rf"^({name} *= *){VALUE}( *)", replace_line, text, count=1, flags=re.MULTILINE
+    )
+
+
+def compute_preview(cfg):
+    if max(cfg.width, cfg.height) > cfg.eel_length:
+        raise SystemExit("width and height must be at most eel_length for the preview")
+    coarse = copy(cfg)
+    coarse.h = cfg.eel_length / PREVIEW_SECTIONS
+    eel = Eel(coarse, "cpu")
+    period = 1 / abs(cfg.freq)
+    start = math.ceil(cfg.ramp_beats) * period
+    times = [start + i * period / PREVIEW_FRAMES for i in range(PREVIEW_FRAMES)]
+    s = eel.s / cfg.eel_length
+    profile = torch.sqrt(s) * (1 - s) / (math.sqrt(1 / 3) * 2 / 3)
+    return {
+        "box": [cfg.lx, cfg.ly],
+        "length": cfg.eel_length,
+        "period": period,
+        "midline": [round_values(eel.compute_midline(t)[:, :2]) for t in times],
+        "curvature": [round_values(eel.compute_curvature(t)) for t in times],
+        "strongest": max(abs(cfg.curv_head), abs(cfg.curv_tail)),
+        "half_width": round_values(profile * cfg.width / 2),
+        "half_height": round_values(profile * cfg.height / 2),
+        "facts": compute_facts(cfg),
+    }
+
+
+def round_values(values):
+    return (values * 1e5).round().div(1e5).tolist()
+
+
+def compute_facts(cfg):
+    reynolds = cfg.rho * abs(cfg.freq) * cfg.eel_length**2 / cfg.mu
+    planes = cfg.nz // 2 + 1 if cfg.symmetric else cfg.nz
+    fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
+    fields += cfg.save_pressure + 3 * cfg.save_velocity
+    steps = cfg.n_steps - cfg.start_step
+    frames = max(0, steps * cfg.frames_per_beat // cfg.steps_per_beat + 1)
+    size = 4 * cfg.nx * cfg.ny * planes * fields * frames / 1e9
+    return {
+        "Reynolds number": f"{reynolds:,.0f}",
+        "Steps per beat": f"{cfg.steps_per_beat:,}",
+        "Steps in all": f"{cfg.n_steps:,}",
+        "Cells across the eel": f"{cfg.width / cfg.h:.0f}",
+        "Disk space": f"{size:,.1f} GB",
+    }
+
+
+if __name__ == "__main__":
+    main()
