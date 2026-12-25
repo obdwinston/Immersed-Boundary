@@ -1,7 +1,13 @@
-archive/
 output*/
+archive/
+*.pt
 *.mp4
-.DS_Store
-__pycache__/
-.venv/
 *.log
+
+.venv/
+__pycache__/
+.ruff_cache/
+
+.claude/
+.vscode/
+.DS_Store
