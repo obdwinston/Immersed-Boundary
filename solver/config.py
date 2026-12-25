@@ -55,9 +55,11 @@ class Config:
         self.h = self.lx / self.nx
         self.ly = self.ny * self.h
         self.lz = self.nz * self.h
+        self.planes = self.nz // 2 + 1 if self.symmetric else self.nz
         self.dV = self.h**2 if self.nz == 1 else self.h**3
         self.check_values()
 
+        self.reynolds = self.rho * abs(self.freq) * self.eel_length**2 / self.mu
         self.steps_per_beat = round(1 / (abs(self.freq) * self.dt))
         self.n_steps = round(self.n_beats * self.steps_per_beat)
         self.start_step = round(self.output_start * self.steps_per_beat)

@@ -39,6 +39,7 @@ The flow is solved in 32-bit on a Mac GPU and in 64-bit elsewhere. To use 32-bit
 | `solver/simulation.py` | Main loop                                                      |
 | `solver/timestep.py`   | One time step, in the order of the algorithm below             |
 | `solver/fluid.py`      | Fluid: advection, viscosity and pressure                       |
+| `solver/operators.py`  | Grid operations, each merged into one pass on a GPU            |
 | `solver/fft.py`        | Fourier transforms                                             |
 | `solver/eel.py`        | Eel: shape and deformation                                     |
 | `solver/stencil.py`    | Interpolation and force spreading between the eel and the grid |

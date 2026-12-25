@@ -2,7 +2,7 @@ import math
 
 import torch
 
-from solver.fft import ODD_IN_Z
+from solver.operators import ODD_IN_Z
 
 
 class Stencil:
@@ -12,7 +12,7 @@ class Stencil:
         ix, wx = find_grid_points(x, cfg.nx, cfg, field)
         iy, wy = find_grid_points(y, cfg.ny, cfg, field)
         iz, wz = find_grid_points(z, cfg.nz, cfg, field)
-        past_mirror = iz >= fluid.planes
+        past_mirror = iz >= cfg.planes
         iz = torch.where(past_mirror, cfg.nz - iz, iz)
         self.index = (iz[:, None, None] * cfg.ny + iy[:, None]) * cfg.nx + ix
         self.weights = wz[:, None, None] * wy[:, None] * wx

@@ -57,9 +57,8 @@ def run_simulation(cfg, device, precision, restart=False):
 def print_summary(cfg, device, precision, eel):
     for name, value in asdict(cfg).items():
         print(f"{name:<17}= {value}")
-    reynolds = cfg.rho * abs(cfg.freq) * cfg.eel_length**2 / cfg.mu
     print(f"Device: {device}, {precision}-bit")
-    print(f"Reynolds number rho*|freq|*eel_length^2/mu: {reynolds:.0f}")
+    print(f"Reynolds number rho*|freq|*eel_length^2/mu: {cfg.reynolds:.0f}")
     print(f"Body points: {len(eel.section)}")
     print(f"Time steps: {cfg.n_steps}")
 
