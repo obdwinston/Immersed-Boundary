@@ -58,14 +58,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers["Origin"] != own_page:
             self.send_error(403)
             return
-        values = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        values = sent["settings"]
         try:
             cfg = Config(**values)
             if self.path == "/save":
                 save_values(self.server.settings_path, values)
                 self.reply_json({"saved": str(self.server.settings_path)})
             else:
-                self.reply_json(compute_preview(cfg))
+                self.reply_json(compute_preview(cfg, sent["off_course"]))
         except SystemExit as error:
             self.reply_json({"error": str(error).removeprefix("Settings: ")})
 
@@ -132,23 +133,28 @@ def replace_value(text, name, value):
     )
 
 
-def compute_preview(cfg):
+def compute_preview(cfg, off_course):
     if max(cfg.width, cfg.height) > cfg.eel_length:
         raise SystemExit("width and height must be at most eel_length for the preview")
     coarse = copy(cfg)
     coarse.h = cfg.eel_length / PREVIEW_SECTIONS
     eel = Eel(coarse, "cpu")
     period = 1 / abs(cfg.freq)
+    eel.steer_course(-period, off_course)
+    kappa_0 = eel.compute_steering(0)
     start = math.ceil(cfg.ramp_beats) * period
     times = [start + i * period / PREVIEW_FRAMES for i in range(PREVIEW_FRAMES)]
     s = eel.s / cfg.eel_length
+    A = cfg.curv_head + (cfg.curv_tail - cfg.curv_head) * s
     return {
         "box": [cfg.lx, cfg.ly],
         "length": cfg.eel_length,
         "period": period,
         "midline": [round_values(eel.compute_midline(t)[:, :2]) for t in times],
         "curvature": [round_values(eel.compute_curvature(t)) for t in times],
-        "strongest": max(abs(cfg.curv_head), abs(cfg.curv_tail)),
+        "steering": kappa_0,
+        "amplitude": round_values(A.abs()),
+        "strongest": max(abs(cfg.curv_head), abs(cfg.curv_tail)) + abs(kappa_0),
         "half_width": round_values(compute_half_thickness(s, cfg.width)),
         "half_height": round_values(compute_half_thickness(s, cfg.height)),
         "facts": compute_facts(cfg),
