@@ -1,9 +1,8 @@
 import math
 
 import torch
-from torch.nn.functional import pad
 
-from solver.fft import ODD_IN_Z, apply_fft, apply_inverse_fft
+from solver.fft import ODD_IN_Z, apply_fft, apply_inverse_fft, merge_operations
 
 
 class Fluid:
@@ -19,88 +18,65 @@ class Fluid:
         kh_y = 2 * math.pi / cfg.ny * torch.arange(cfg.ny).double()[:, None]
         kh_z = 2 * math.pi / cfg.nz * torch.arange(self.planes).double()[:, None, None]
         self.gradient_hat = [
-            (1j * torch.sin(kh) / cfg.h).to(self.p_hat) for kh in (kh_x, kh_y, kh_z)
+            (torch.sin(kh) / cfg.h).to(zeros) for kh in (kh_x, kh_y, kh_z)
         ]
         self.laplacian_hat = sum(
             (-((2 * torch.sin(kh / 2) / cfg.h) ** 2)).to(zeros)
             for kh in (kh_x, kh_y, kh_z)
         )
-        div_grad_hat = sum((g * g).real for g in self.gradient_hat)
+        div_grad_hat = -sum(g * g for g in self.gradient_hat)
         no_gradient = div_grad_hat > -1e-14 / cfg.h**2
         self.inverse_div_grad_hat = (1 / div_grad_hat).masked_fill(no_gradient, 0)
 
     def advance_fluid(self):
         dt, half_nu_dt = self.cfg.dt, 0.5 * self.cfg.dt * self.cfg.mu / self.cfg.rho
-        adv = self.compute_advection(self.compute_half_way_velocity(half_nu_dt))
-        for i, odd in enumerate(ODD_IN_Z[: len(self.u)]):
-            self.u[i] = (
-                self.u[i]
-                - dt * adv[i]
-                + half_nu_dt * self.compute_laplacian(self.u[i], odd)
-            )
-        del adv
-        self.p_hat = self.solve_stokes(self.u, half_nu_dt)
+        half = self.solve_stokes(
+            self.merge(add_advection)(
+                self.u, self.u, 0.5 * dt, 0, self.cfg.h, self.cfg.symmetric
+            ),
+            half_nu_dt,
+        )[0]
+        u = self.merge(add_advection)(
+            self.u, half, dt, half_nu_dt, self.cfg.h, self.cfg.symmetric
+        )
+        del half
+        self.u, self.p_hat = self.solve_stokes(u, half_nu_dt)
 
-    def compute_half_way_velocity(self, half_nu_dt):
-        adv = self.compute_advection(self.u)
-        u_half = [u_i - 0.5 * self.cfg.dt * adv_i for u_i, adv_i in zip(self.u, adv)]
-        del adv
-        self.solve_stokes(u_half, half_nu_dt)
-        return u_half
+    def merge(self, function):
+        return merge_operations(self.u[0])(function)
 
     def apply_force(self, f):
-        divergence = sum(
-            self.compute_derivative(f_i, i, ODD_IN_Z[i]) for i, f_i in enumerate(f)
-        )
-        p_hat = self.inverse_div_grad_hat * apply_fft(divergence, self.cfg.symmetric)
+        h, symmetric = self.cfg.h, self.cfg.symmetric
+        divergence = self.merge(compute_divergence)(f, h, symmetric)
+        p_hat = self.inverse_div_grad_hat * apply_fft(divergence, symmetric)
         self.p_hat = self.p_hat + p_hat
-        p = apply_inverse_fft(p_hat, self.shape, self.cfg.symmetric)
-        for i, f_i in enumerate(f):
-            net_force = f_i - self.compute_derivative(p, i)
-            self.u[i] = self.u[i] + self.cfg.dt / self.cfg.rho * net_force
+        p = apply_inverse_fft(p_hat, self.shape, symmetric)
+        self.u = self.merge(add_force)(
+            self.u, f, p, self.cfg.dt / self.cfg.rho, h, symmetric
+        )
 
     def solve_stokes(self, u, half_nu_dt):
         dt, rho, symmetric = self.cfg.dt, self.cfg.rho, self.cfg.symmetric
-        u_hat = u
-        for i in range(len(u)):
-            u_hat[i] = apply_fft(u[i], symmetric, ODD_IN_Z[i])
-        divergence_hat = sum(
-            g * u_hat_i for g, u_hat_i in zip(self.gradient_hat, u_hat)
+        u_hat = [
+            torch.view_as_real(apply_fft(u_i, symmetric, odd))
+            for u_i, odd in zip(u, ODD_IN_Z)
+        ]
+        u_hat, p_hat = self.merge(project)(
+            u_hat,
+            self.gradient_hat,
+            self.inverse_div_grad_hat,
+            self.laplacian_hat,
+            half_nu_dt,
+            dt / rho,
         )
-        p_hat = rho / dt * self.inverse_div_grad_hat * divergence_hat
-        del divergence_hat
-        damping = 1 / (1 - half_nu_dt * self.laplacian_hat)
-        for i, g in enumerate(self.gradient_hat[: len(u)]):
-            u_hat_i = damping * (u_hat[i] - dt / rho * g * p_hat)
-            u[i] = apply_inverse_fft(u_hat_i, self.shape, symmetric, ODD_IN_Z[i])
-        return p_hat
-
-    def compute_advection(self, u):
-        sides = [self.find_neighbours(u_i, odd) for u_i, odd in zip(u, ODD_IN_Z)]
-        adv = [torch.zeros_like(u_i) for u_i in u]
-        scale = 1 / (4 * self.cfg.h)
-        for axis, carrier in enumerate(u):
-            carrier_after, carrier_before = sides[axis][axis]
-            flow_after, flow_before = carrier + carrier_after, carrier + carrier_before
-            for adv_i, carried in zip(adv, sides):
-                after, before = carried[axis]
-                adv_i.addcmul_(after, flow_after, value=scale)
-                adv_i.addcmul_(before, flow_before, value=-scale)
-        return adv
-
-    def compute_laplacian(self, a, odd):
-        total = -6 * a
-        for after, before in self.find_neighbours(a, odd):
-            total += after
-            total += before
-        return total / self.cfg.h**2
+        u = [
+            apply_inverse_fft(torch.view_as_complex(u_i), self.shape, symmetric, odd)
+            for u_i, odd in zip(u_hat, ODD_IN_Z)
+        ]
+        return u, torch.view_as_complex(p_hat)
 
     def compute_velocity_gradient(self, component, axis):
         return self.compute_derivative(self.u[component], axis, ODD_IN_Z[component])
-
-    def compute_derivative(self, a, axis, odd=False):
-        after, before = self.find_neighbours(a, odd)[axis]
-        return (after - before) / (2 * self.cfg.h)
 
     def compute_vorticity(self):
         return self.compute_velocity_gradient(1, 0) - self.compute_velocity_gradient(
@@ -117,15 +93,67 @@ class Fluid:
     def compute_pressure(self):
         return apply_inverse_fft(self.p_hat, self.shape, self.cfg.symmetric)
 
-    def find_neighbours(self, a, odd):
-        padded = pad(a[None], (1,) * 6, mode="circular")[0]
-        if self.cfg.symmetric:
-            sign = -1 if odd else 1
-            padded[0, 1:-1, 1:-1] = sign * a[1]
-            padded[-1, 1:-1, 1:-1] = sign * a[-2]
-        here, after, before = slice(1, -1), slice(2, None), slice(None, -2)
-        return (
-            (padded[here, here, after], padded[here, here, before]),
-            (padded[here, after, here], padded[here, before, here]),
-            (padded[after, here, here], padded[before, here, here]),
-        )
+    def compute_derivative(self, a, axis, odd=False):
+        return compute_derivative(a, axis, odd, self.cfg.h, self.cfg.symmetric)
+
+
+def find_neighbours(a, odd, symmetric):
+    if symmetric:
+        sign = -1 if odd else 1
+        z = torch.cat((a[1:], sign * a[-2:-1])), torch.cat((sign * a[1:2], a[:-1]))
+    else:
+        z = torch.roll(a, -1, 0), torch.roll(a, 1, 0)
+    return (
+        (torch.roll(a, -1, 2), torch.roll(a, 1, 2)),
+        (torch.roll(a, -1, 1), torch.roll(a, 1, 1)),
+        z,
+    )
+
+
+def compute_derivative(a, axis, odd, h, symmetric):
+    after, before = find_neighbours(a, odd, symmetric)[axis]
+    return (after - before) / (2 * h)
+
+
+def add_advection(u, carrier, dt, half_nu_dt, h, symmetric):
+    sides = [find_neighbours(c, odd, symmetric) for c, odd in zip(carrier, ODD_IN_Z)]
+    result = []
+    for u_i, sides_i, odd in zip(u, sides, ODD_IN_Z):
+        adv = 0
+        for axis, c in enumerate(carrier):
+            c_after, c_before = sides[axis][axis]
+            after, before = sides_i[axis]
+            adv = adv + after * (c + c_after) - before * (c + c_before)
+        total = u_i - dt / (4 * h) * adv
+        if half_nu_dt:
+            near = sum(a + b for a, b in find_neighbours(u_i, odd, symmetric))
+            total = total + half_nu_dt / h**2 * (near - 6 * u_i)
+        result.append(total)
+    return result
+
+
+def compute_divergence(f, h, symmetric):
+    return sum(
+        compute_derivative(f_i, i, ODD_IN_Z[i], h, symmetric) for i, f_i in enumerate(f)
+    )
+
+
+def add_force(u, f, p, scale, h, symmetric):
+    return [
+        u_i + scale * (f_i - compute_derivative(p, i, False, h, symmetric))
+        for i, (u_i, f_i) in enumerate(zip(u, f))
+    ]
+
+
+def project(
+    u_hat, gradient_hat, inverse_div_grad_hat, laplacian_hat, half_nu_dt, scale
+):
+    flux = sum(g[..., None] * u_i for g, u_i in zip(gradient_hat, u_hat))
+    divergence = torch.stack((-flux[..., 1], flux[..., 0]), -1)
+    phi = inverse_div_grad_hat[..., None] * divergence
+    turned = torch.stack((-phi[..., 1], phi[..., 0]), -1)
+    damping = (1 / (1 - half_nu_dt * laplacian_hat))[..., None]
+    u_hat = [
+        damping * (u_i - g[..., None] * turned) for g, u_i in zip(gradient_hat, u_hat)
+    ]
+    return u_hat, phi / scale
