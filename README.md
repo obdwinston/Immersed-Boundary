@@ -99,9 +99,9 @@ Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time 
 | $`\mathbf{r}`$                             | Body point position in the lab frame, from the centroid             | $`\mathrm{L}`$                 |
 | $`\mathbf{x}_\mathrm{c}`$                  | Centroid position in the lab frame                                  | $`\mathrm{L}`$                 |
 | $`\mathbf{x}_\mathrm{p}`$                  | Body point position in the lab frame                                | $`\mathrm{L}`$                 |
-| $`\mathbf{u}_\mathrm{d}`$                  | Deformation velocity, with no net translational or angular momentum | $`\mathrm{L\,T^{-1}}`$         |
-| $`\boldsymbol{\omega}_\mathrm{d}`$         | Deformation spin                                                    | $`\mathrm{rad\,T^{-1}}`$       |
-| $`\mathbf{v}_\mathrm{d}`$                  | Net translation of the deformation, zero about the centroid         | $`\mathrm{L\,T^{-1}}`$         |
+| $`\mathbf{u}_\mathrm{d}`$                  | Velocity of the pure deformation, with zero net momentum            | $`\mathrm{L\,T^{-1}}`$         |
+| $`\boldsymbol{\omega}_\mathrm{d}`$         | Net rotation of the prescribed deformation                          | $`\mathrm{rad\,T^{-1}}`$       |
+| $`\mathbf{v}_\mathrm{d}`$                  | Net translation of the prescribed deformation, which is zero        | $`\mathrm{L\,T^{-1}}`$         |
 | $`\boldsymbol{\omega}_\mathrm{c}`$         | Angular velocity of the body frame                                  | $`\mathrm{rad\,T^{-1}}`$       |
 | $`\mathbf{J}`$                             | Second moment of the body volume about the centroid                 | $`\mathrm{L^5}`$               |
 | $`\mathbf{I}`$                             | Identity matrix                                                     | —                              |
