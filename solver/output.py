@@ -1,40 +1,40 @@
 import json
 import time
 from dataclasses import asdict
-from pathlib import Path
 
 import numpy as np
 
 
 def set_up_output(cfg):
-    frames = Path(cfg.out_dir, "frames")
-    frames.mkdir(parents=True, exist_ok=True)
-    Path(cfg.out_dir, "checkpoint.pt").unlink(missing_ok=True)
-    for old in frames.glob("*.np[yz]"):
+    cfg.paths.frames.mkdir(parents=True, exist_ok=True)
+    cfg.paths.checkpoint.unlink(missing_ok=True)
+    for old in cfg.paths.frames.glob("*.np[yz]"):
         old.unlink()
 
 
+def print_summary(cfg, device, precision, eel):
+    for name, value in asdict(cfg).items():
+        print(f"{name:<17}= {value}")
+    print(f"Device: {device}, {precision}-bit")
+    print(f"Reynolds number rho*|freq|*eel_length^2/mu: {cfg.reynolds:.0f}")
+    print(f"Body points: {len(eel.section)}")
+    print(f"Time steps: {cfg.n_steps}")
+
+
 def save_settings(cfg):
-    path = Path(cfg.out_dir, "settings.json")
-    path.write_text(json.dumps(asdict(cfg), indent=2) + "\n")
+    cfg.paths.settings.write_text(json.dumps(asdict(cfg), indent=2) + "\n")
 
 
-def save_frame(cfg, number, t, eel, fluid, force, torque):
-    frames = Path(cfg.out_dir, "frames")
-
-    def save(name, field):
-        path = frames / f"{name}_{number:05d}.npy"
-        np.save(path, field.float().cpu().numpy())
-
+def save_frame(cfg, number, t, fluid, eel, force, torque):
     if cfg.save_vorticity:
-        save("vorticity", fluid.compute_vorticity())
+        save_field(cfg, number, "vorticity", fluid.compute_vorticity())
     if cfg.save_vorticity and cfg.nz > 1:
-        save("q", fluid.compute_q())
+        save_field(cfg, number, "q", fluid.compute_q())
     if cfg.save_pressure:
-        save("pressure", fluid.compute_pressure())
+        save_field(cfg, number, "pressure", fluid.compute_pressure())
     if cfg.save_velocity:
-        for name, field in zip("uvw", fluid.u):
-            save(name, field)
+        for name, u_i in zip("uvw", fluid.u):
+            save_field(cfg, number, name, u_i)
 
     vectors = {
         "midline": eel.compute_midline(t),
@@ -43,12 +43,17 @@ def save_frame(cfg, number, t, eel, fluid, force, torque):
         "torque": torque,
     }
     arrays = {name: vector.cpu().numpy() for name, vector in vectors.items()}
-    np.savez(frames / f"eel_{number:05d}.npz", t=t, **arrays)
+    np.savez(cfg.paths.frames / f"eel_{number:05d}.npz", t=t, **arrays)
+
+
+def save_field(cfg, number, name, field):
+    path = cfg.paths.frames / f"{name}_{number:05d}.npy"
+    np.save(path, field.float().cpu().numpy())
 
 
 def save_beats(cfg, beats):
     np.savetxt(
-        Path(cfg.out_dir, "swim.csv"),
+        cfg.paths.beats,
         beats,
         fmt="%.8g",
         delimiter=",",

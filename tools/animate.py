@@ -1,14 +1,16 @@
 import argparse
-import json
 import math
 import os
 import subprocess
+import sys
 from multiprocessing import Pool
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
 from frame import Frame
+from results import Results
 
 BYTES_PER_CELL = 13
 
@@ -22,7 +24,7 @@ def main():
     width, height = set_up_frame(*options).figure.canvas.get_width_height()
 
     encoder = set_up_encoder(args.out, width, height, args.fps)
-    n_workers = compute_worker_count(results.settings)
+    n_workers = compute_worker_count(results.cfg)
     with Pool(n_workers, initializer=set_up_worker, initargs=options) as pool:
         pictures = pool.imap(draw_frame, range(n_frames), chunksize=2)
         for i, picture in enumerate(pictures, start=1):
@@ -54,7 +56,7 @@ def read_arguments():
         help="fraction of the largest value where colours saturate (default: 0.25)",
     )
     add("--follow", action="store_true", help="keep the eel centred")
-    add("--zen", action="store_true", help="show only the eel and the water")
+    add("--zen", action="store_true", help="show only the eel and the fluid")
     add(
         "--partial",
         type=float,
@@ -78,7 +80,7 @@ def compute_colour_scales(results, clip):
     if results.field != "none":
         scales["background"] = compute_typical_peak(results.compute_background_slice)
     if results.has_vortices:
-        scales["q"] = results.settings.freq**2
+        scales["q"] = results.cfg.freq**2
         scales["vorticity"] = compute_typical_peak(
             lambda i: results.find_middle_slice(results.vorticity[i])
         )
@@ -112,74 +114,6 @@ def set_up_worker(*options):
 
 def draw_frame(i):
     return frame.draw_frame(i)
-
-
-class Results:
-    def __init__(self, folder, field):
-        folder = Path(folder)
-        self.settings = cfg = read_settings(folder)
-        self.h = cfg.lx / cfg.nx
-        self.box = np.array([cfg.nx, cfg.ny, cfg.nz]) * self.h
-        self.start = load_start(folder)
-
-        self.frames = folder / "frames"
-        self.numbers = sorted(path.stem[4:] for path in self.frames.glob("eel_*.npz"))
-        if not self.numbers:
-            raise SystemExit(f"No frames saved yet in {self.frames}")
-        eel = [np.load(self.frames / f"eel_{number}.npz") for number in self.numbers]
-        self.t = np.array([frame["t"] for frame in eel])
-        self.midline = np.array([frame["midline"][:, :2] for frame in eel])
-        self.centroid = np.array([frame["x_c"][:2] for frame in eel])
-
-        self.field = field
-        if field != "none":
-            self.background = self.load_volumes(field)
-        self.has_vortices = cfg.nz > 1 and cfg.save_vorticity
-        if self.has_vortices:
-            self.q, self.vorticity = (
-                self.load_volumes("q"),
-                self.load_volumes("vorticity"),
-            )
-
-    def __len__(self):
-        return len(self.numbers)
-
-    def load_volumes(self, name):
-        if not (self.frames / f"{name}_{self.numbers[0]}.npy").exists():
-            raise SystemExit(
-                f"This run did not save the {name}: "
-                f"set save_{name} = true, or use --field none"
-            )
-        return [
-            np.load(self.frames / f"{name}_{number}.npy", mmap_mode="r")
-            for number in self.numbers
-        ]
-
-    def compute_background_slice(self, i):
-        middle = self.find_middle_slice(self.background[i])
-        return smooth_field(middle) if self.field == "pressure" else middle
-
-    def find_middle_slice(self, volume):
-        return volume[self.settings.nz // 2]
-
-
-def read_settings(folder):
-    path = folder / "settings.json"
-    if not path.exists():
-        raise SystemExit(f"There is no run in {folder}")
-    return SimpleNamespace(**json.loads(path.read_text()))
-
-
-def load_start(folder):
-    beats = np.loadtxt(folder / "swim.csv", delimiter=",", skiprows=1, ndmin=2)
-    return beats[0, 1:3]
-
-
-def smooth_field(field):
-    for axis in (0, 1):
-        sides = np.roll(field, 1, axis) + np.roll(field, -1, axis)
-        field = 0.25 * (sides + 2 * field)
-    return field
 
 
 if __name__ == "__main__":

@@ -13,7 +13,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from solver.config import Config, read_config
-from solver.eel import Eel, compute_half_thickness
+from solver.eel import Eel
+from solver.profiles import compute_curvature_amplitude, compute_half_thickness
+from solver.simulation import compute_frame_number
 
 PAGE = Path(__file__).with_suffix(".html")
 PREVIEW_SECTIONS = 128
@@ -22,14 +24,7 @@ VALUE = r"""("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#]+)"""
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Edit the settings in the browser.")
-    parser.add_argument(
-        "settings",
-        nargs="?",
-        default="input.toml",
-        help="settings file (default: input.toml)",
-    )
-    path = Path(parser.parse_args().settings)
+    path = Path(read_arguments().settings)
     read_config(path)
     torch.set_num_threads(1)
 
@@ -44,12 +39,23 @@ def main():
         print()
 
 
+def read_arguments():
+    parser = argparse.ArgumentParser(description="Edit the settings in the browser.")
+    parser.add_argument(
+        "settings",
+        nargs="?",
+        default="input.toml",
+        help="settings file (default: input.toml)",
+    )
+    return parser.parse_args()
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
-            self.reply(PAGE.read_bytes(), "text/html; charset=utf-8")
+            self.send_reply(PAGE.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/settings":
-            self.reply_json(read_groups(self.server.settings_path))
+            self.send_json(read_groups(self.server.settings_path))
         else:
             self.send_error(404)
 
@@ -64,16 +70,16 @@ class Handler(BaseHTTPRequestHandler):
             cfg = Config(**values)
             if self.path == "/save":
                 save_values(self.server.settings_path, values)
-                self.reply_json({"saved": str(self.server.settings_path)})
+                self.send_json({"saved": str(self.server.settings_path)})
             else:
-                self.reply_json(compute_preview(cfg, sent["off_course"]))
+                self.send_json(compute_preview(cfg, sent["off_course"]))
         except SystemExit as error:
-            self.reply_json({"error": str(error).removeprefix("Settings: ")})
+            self.send_json({"error": str(error).removeprefix("Settings: ")})
 
-    def reply_json(self, contents):
-        self.reply(json.dumps(contents).encode(), "application/json")
+    def send_json(self, contents):
+        self.send_reply(json.dumps(contents).encode(), "application/json")
 
-    def reply(self, body, kind):
+    def send_reply(self, body, kind):
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -145,7 +151,7 @@ def compute_preview(cfg, off_course):
     start = math.ceil(cfg.ramp_beats) * period
     times = [start + i * period / PREVIEW_FRAMES for i in range(PREVIEW_FRAMES)]
     s = eel.s / cfg.eel_length
-    A = cfg.curv_head + (cfg.curv_tail - cfg.curv_head) * s
+    A = compute_curvature_amplitude(cfg, s)
     return {
         "box": [cfg.lx, cfg.ly],
         "length": cfg.eel_length,
@@ -168,8 +174,7 @@ def round_values(values):
 def compute_facts(cfg):
     fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
     fields += cfg.save_pressure + 3 * cfg.save_velocity
-    steps = cfg.n_steps - cfg.start_step
-    frames = max(0, steps * cfg.frames_per_beat // cfg.steps_per_beat + 1)
+    frames = max(0, compute_frame_number(cfg, cfg.n_steps) + 1)
     size = 4 * cfg.nx * cfg.ny * cfg.planes * fields * frames / 1e9
     return {
         "Reynolds number": f"{cfg.reynolds:,.0f}",

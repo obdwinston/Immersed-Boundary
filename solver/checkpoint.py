@@ -1,5 +1,4 @@
 from dataclasses import asdict
-from pathlib import Path
 from types import SimpleNamespace
 
 import torch
@@ -8,8 +7,7 @@ MAY_CHANGE = ("n_beats", "checkpoint_every", "out_dir", "log_per_beat")
 
 
 def save_checkpoint(cfg, state, fluid, eel):
-    path = Path(cfg.out_dir, "checkpoint.pt")
-    unfinished = path.with_suffix(".unfinished")
+    unfinished = cfg.paths.checkpoint.with_suffix(".unfinished")
     contents = {
         "settings": asdict(cfg),
         "state": vars(state),
@@ -19,11 +17,11 @@ def save_checkpoint(cfg, state, fluid, eel):
         "steering": eel.steering,
     }
     torch.save(contents, unfinished)
-    unfinished.replace(path)
+    unfinished.replace(cfg.paths.checkpoint)
 
 
-def load_checkpoint(cfg, fluid, eel):
-    path = Path(cfg.out_dir, "checkpoint.pt")
+def read_checkpoint(cfg, fluid, eel):
+    path = cfg.paths.checkpoint
     if not path.exists():
         raise SystemExit(f"There is no {path} to restart from")
     saved = torch.load(path, map_location="cpu")

@@ -42,13 +42,15 @@ The flow is solved in 32-bit on a Mac GPU and in 64-bit elsewhere. To use 32-bit
 | `solver/operators.py`  | Grid operations, each merged into one pass on a GPU            |
 | `solver/fft.py`        | Fourier transforms                                             |
 | `solver/eel.py`        | Eel: shape, deformation and steering                           |
+| `solver/profiles.py`   | Thickness and curvature along the body, shared with the tools  |
 | `solver/stencil.py`    | Interpolation and force spreading between the eel and the grid |
 | `solver/config.py`     | Settings                                                       |
-| `solver/output.py`     | Saved results and progress table                               |
+| `solver/output.py`     | Saved results, summary and progress table                      |
 | `solver/checkpoint.py` | Checkpoints                                                    |
 | `tools/settings.py`    | Settings editor                                                |
 | `tools/settings.html`  | Page of the settings editor                                    |
-| `tools/animate.py`     | Animation: reads the results and writes the video              |
+| `tools/animate.py`     | Animation: draws the frames and writes the video               |
+| `tools/results.py`     | Saved results, read for the animation                          |
 | `tools/frame.py`       | Drawing of one frame                                           |
 | `tools/surfaces.py`    | 3D surfaces of the vortices and the eel                        |
 

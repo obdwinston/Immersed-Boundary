@@ -1,14 +1,14 @@
 import math
-from dataclasses import asdict
 from types import SimpleNamespace
 
 import torch
 
-from solver.checkpoint import load_checkpoint, save_checkpoint
+from solver.checkpoint import read_checkpoint, save_checkpoint
 from solver.eel import Eel
 from solver.fluid import Fluid
 from solver.output import (
     ProgressTable,
+    print_summary,
     save_beats,
     save_frame,
     save_settings,
@@ -23,23 +23,23 @@ def run_simulation(cfg, device, precision, restart=False):
     eel = Eel(cfg, "cpu" if device == "mps" else device)
     print_summary(cfg, device, precision, eel)
 
-    state = (
-        load_checkpoint(cfg, fluid, eel) if restart else set_up_state(cfg, fluid, eel)
-    )
+    if restart:
+        state = read_checkpoint(cfg, fluid, eel)
+    else:
+        state = set_up_state(cfg, fluid, eel)
     save_settings(cfg)
     table = ProgressTable(cfg, state.step)
 
     for step in range(state.step + 1, cfg.n_steps + 1):
         t = step * cfg.dt
-        force, torque = advance_step(t, cfg, fluid, eel)
+        force, torque = advance_step(cfg, t, fluid, eel)
         stop_if_unstable(eel, force, torque)
         state.step = step
         state.thrust_sum -= (force @ eel.heading).item()
 
         if is_frame_due(cfg, step):
-            save_frame(
-                cfg, compute_frame_number(cfg, step), t, eel, fluid, force, torque
-            )
+            number = compute_frame_number(cfg, step)
+            save_frame(cfg, number, t, fluid, eel, force, torque)
 
         if step % cfg.steps_per_beat == 0:
             speed, angle, thrust = finish_beat(cfg, state, eel)
@@ -56,15 +56,6 @@ def run_simulation(cfg, device, precision, restart=False):
     print(f"Done: the results are in {cfg.out_dir}")
 
 
-def print_summary(cfg, device, precision, eel):
-    for name, value in asdict(cfg).items():
-        print(f"{name:<17}= {value}")
-    print(f"Device: {device}, {precision}-bit")
-    print(f"Reynolds number rho*|freq|*eel_length^2/mu: {cfg.reynolds:.0f}")
-    print(f"Body points: {len(eel.section)}")
-    print(f"Time steps: {cfg.n_steps}")
-
-
 def set_up_state(cfg, fluid, eel):
     set_up_output(cfg)
     x, y, _ = eel.x_c.tolist()
@@ -72,7 +63,7 @@ def set_up_state(cfg, fluid, eel):
     save_beats(cfg, state.beats)
     if is_frame_due(cfg, 0):
         zero = torch.zeros_like(eel.x_c)
-        save_frame(cfg, 0, 0, eel, fluid, force=zero, torque=zero)
+        save_frame(cfg, 0, 0, fluid, eel, force=zero, torque=zero)
     return state
 
 
@@ -81,9 +72,9 @@ def compute_frame_number(cfg, step):
 
 
 def is_frame_due(cfg, step):
-    return compute_frame_number(cfg, step) > max(
-        -1, compute_frame_number(cfg, step - 1)
-    )
+    if step <= cfg.start_step:
+        return step == cfg.start_step
+    return compute_frame_number(cfg, step) > compute_frame_number(cfg, step - 1)
 
 
 def is_checkpoint_due(cfg, step):

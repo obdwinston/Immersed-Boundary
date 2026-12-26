@@ -6,12 +6,12 @@ from solver.operators import ODD_IN_Z
 
 
 class Stencil:
-    def __init__(self, fluid, x_p):
-        cfg, field = fluid.cfg, fluid.u[0]
+    def __init__(self, cfg, fluid, x_p):
+        field = fluid.u[0]
         x, y, z = x_p.T
-        ix, wx = find_grid_points(x, cfg.nx, cfg, field)
-        iy, wy = find_grid_points(y, cfg.ny, cfg, field)
-        iz, wz = find_grid_points(z, cfg.nz, cfg, field)
+        ix, wx = find_grid_points(cfg, x, cfg.nx, field)
+        iy, wy = find_grid_points(cfg, y, cfg.ny, field)
+        iz, wz = find_grid_points(cfg, z, cfg.nz, field)
         past_mirror = iz >= cfg.planes
         iz = torch.where(past_mirror, cfg.nz - iz, iz)
         self.index = (iz[:, None, None] * cfg.ny + iy[:, None]) * cfg.nx + ix
@@ -36,7 +36,7 @@ class Stencil:
         return f
 
 
-def find_grid_points(x, n, cfg, field):
+def find_grid_points(cfg, x, n, field):
     if n == 1:
         weights = torch.ones(1, len(x))
         index = torch.zeros(1, len(x), dtype=torch.long)
