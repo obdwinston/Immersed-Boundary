@@ -51,7 +51,6 @@ The flow is solved in 32-bit on a Mac GPU and in 64-bit elsewhere. To use 32-bit
 | `tools/animate.py`     | Animation: reads the results and writes the video              |
 | `tools/frame.py`       | Drawing of one frame                                           |
 | `tools/surfaces.py`    | 3D surfaces of the vortices and the eel                        |
-| `test_solver.py`       | Checks on a coarse grid                                        |
 
 ## Algorithm
 
