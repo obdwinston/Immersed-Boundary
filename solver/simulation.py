@@ -8,7 +8,9 @@ from solver.eel import Eel
 from solver.fluid import Fluid
 from solver.output import (
     ProgressTable,
+    print_finish,
     print_summary,
+    print_warning,
     save_beats,
     save_frame,
     save_settings,
@@ -53,7 +55,7 @@ def run_simulation(cfg, device, precision, restart=False):
         if is_checkpoint_due(cfg, step):
             save_checkpoint(cfg, state, fluid, eel)
 
-    print(f"Done: the results are in {cfg.out_dir}")
+    print_finish(cfg)
 
 
 def set_up_state(cfg, fluid, eel):
@@ -103,16 +105,14 @@ def finish_beat(cfg, state, eel):
 def stop_if_unstable(eel, force, torque):
     values = [*eel.x_c.tolist(), eel.theta, *force.tolist(), *torque.tolist()]
     if not all(math.isfinite(value) for value in values):
-        raise SystemExit(
-            "The simulation became unstable: reduce dt, or check rho and mu."
-        )
+        raise SystemExit("The run became unstable: reduce dt, or check rho and mu")
 
 
 def warn_if_nearly_unstable(cfg, fluid):
     courant = sum(u_i.abs() for u_i in fluid.u).max().item() * cfg.dt / cfg.h
     limit = 1.92 * (cfg.mu / cfg.rho * cfg.dt / cfg.h**2) ** 0.25
     if courant > 0.8 * limit:
-        print(
-            f"Warning: sum|u| dt/h = {courant:.2f} is near the stability limit "
+        print_warning(
+            f"sum|u| dt/h = {courant:.2f} is near the stability limit "
             f"{limit:.2f}: reduce dt"
         )

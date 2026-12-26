@@ -23,7 +23,7 @@ def save_checkpoint(cfg, state, fluid, eel):
 def read_checkpoint(cfg, fluid, eel):
     path = cfg.paths.checkpoint
     if not path.exists():
-        raise SystemExit(f"There is no {path} to restart from")
+        raise SystemExit(f"Cannot restart: there is no {path}")
     saved = torch.load(path, map_location="cpu")
     now = asdict(cfg)
     changed = [
@@ -32,7 +32,9 @@ def read_checkpoint(cfg, fluid, eel):
         if name not in MAY_CHANGE and value != now[name]
     ]
     if changed:
-        raise SystemExit(f"Not the same as in {path}: {', '.join(changed)}")
+        raise SystemExit(
+            f"Cannot restart: these settings differ from {path}: {', '.join(changed)}"
+        )
     fluid.u = [field.to(u_i) for field, u_i in zip(saved["u"], fluid.u)]
     eel.x_c, eel.theta = saved["x_c"].to(eel.x_c), saved["theta"]
     eel.steering = saved.get("steering", eel.steering)

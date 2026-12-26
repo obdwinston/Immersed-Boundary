@@ -117,7 +117,7 @@ def save_values(path, values):
     for settings in tomllib.loads(text).values():
         saved.update(settings)
     if saved != values:
-        raise SystemExit(f"{path} was not saved: edit it by hand")
+        raise SystemExit(f"Cannot save {path}: edit it by hand")
     path.write_text(text)
 
 

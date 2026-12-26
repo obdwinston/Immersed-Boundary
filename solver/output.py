@@ -13,12 +13,31 @@ def set_up_output(cfg):
 
 
 def print_summary(cfg, device, precision, eel):
-    for name, value in asdict(cfg).items():
+    print_values(asdict(cfg))
+    print()
+    print_values(
+        {
+            "device": device,
+            "precision": precision,
+            "reynolds": round(cfg.reynolds),
+            "body_points": len(eel.section),
+            "n_steps": cfg.n_steps,
+        }
+    )
+    print()
+
+
+def print_values(values):
+    for name, value in values.items():
         print(f"{name:<17}= {value}")
-    print(f"Device: {device}, {precision}-bit")
-    print(f"Reynolds number rho*|freq|*eel_length^2/mu: {cfg.reynolds:.0f}")
-    print(f"Body points: {len(eel.section)}")
-    print(f"Time steps: {cfg.n_steps}")
+
+
+def print_warning(message):
+    print(f"Warning: {message}", flush=True)
+
+
+def print_finish(cfg):
+    print(f"Saved the results in {cfg.out_dir}")
 
 
 def save_settings(cfg):

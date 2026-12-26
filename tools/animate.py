@@ -3,6 +3,7 @@ import math
 import os
 import subprocess
 import sys
+from contextlib import suppress
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -27,13 +28,14 @@ def main():
     n_workers = compute_worker_count(results.cfg)
     with Pool(n_workers, initializer=set_up_worker, initargs=options) as pool:
         pictures = pool.imap(draw_frame, range(n_frames), chunksize=2)
-        for i, picture in enumerate(pictures, start=1):
-            encoder.stdin.write(picture)
-            print(f"\r{i}/{n_frames} frames", end="", flush=True)
-    encoder.stdin.close()
+        with suppress(BrokenPipeError), encoder.stdin:
+            for i, picture in enumerate(pictures, start=1):
+                encoder.stdin.write(picture)
+                print(f"\r{i}/{n_frames} frames", end="", flush=True)
+    print()
     if encoder.wait():
-        raise SystemExit("ffmpeg failed")
-    print(f"\nWrote {args.out}")
+        raise SystemExit(f"Cannot save {args.out}: ffmpeg failed")
+    print(f"Saved the video in {args.out}")
 
 
 def read_arguments():
