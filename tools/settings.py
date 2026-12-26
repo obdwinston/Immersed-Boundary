@@ -14,6 +14,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from solver.config import Config, read_config
 from solver.eel import Eel
+from solver.output import print_values
 from solver.profiles import compute_curvature_amplitude, compute_half_thickness
 from solver.simulation import compute_frame_number
 
@@ -109,16 +110,21 @@ def find_hint(text, name):
 
 def save_values(path, values):
     text = path.read_text()
+    changes = {}
     for settings in tomllib.loads(text).values():
         for name, old in settings.items():
             if values[name] != old:
-                text = replace_value(text, name, format_value(values[name], old))
+                new = format_value(values[name], old)
+                text = replace_value(text, name, new)
+                changes[name] = f"{new} (was {format_value(old, old)})"
     saved = {}
     for settings in tomllib.loads(text).values():
         saved.update(settings)
     if saved != values:
         raise SystemExit(f"Cannot save {path}: edit it by hand")
     path.write_text(text)
+    print(f"Saved the settings in {path}")
+    print_values(changes)
 
 
 def format_value(value, old):
