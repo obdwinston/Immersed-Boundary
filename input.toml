@@ -26,7 +26,7 @@ waves = 1.0              # number of waves along the body [-]
 freq = 1.0               # tail-beat frequency [1/T]
 phase0 = 0.0             # phase of the wave at t = 0 [deg]
 ramp_beats = 1.0         # duration of the ramp [beats]
-steer_gain = 0.0         # steering strength, 0 for no steering [1/L]
+steer_gain = 3.0         # steering strength, 0 for no steering [1/L]
 
 [run]
 dt = 0.00025             # time step [T]
