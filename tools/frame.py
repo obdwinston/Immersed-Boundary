@@ -37,9 +37,8 @@ class Frame:
         flow_panel = self.figure
         if self.results.has_vortices:
             heights = (flow_height, vortex_height)
-            flow_panel, vortex_panel = self.figure.subfigures(
-                2, 1, height_ratios=heights
-            )
+            panels = self.figure.subfigures(2, 1, height_ratios=heights)
+            flow_panel, vortex_panel = panels
             self.vortex_axes = vortex_panel.add_axes(
                 (-0.05, 0.05, 1, 1), projection="3d", facecolor="none"
             )
@@ -126,7 +125,7 @@ class Frame:
         if self.zen:
             axes.set_axis_off()
             return
-        z = self.results.settings.nz // 2 * self.results.h
+        z = self.results.cfg.nz // 2 * self.results.h
         corners = np.array([(0, 0, z), (lx, 0, z), (lx, ly, z), (0, ly, z)])
         edge = corners[[0, 1, 2, 3, 0]].T
         axes.plot(*edge, color=PLANE, lw=0.8, clip_on=False)
@@ -145,8 +144,8 @@ class Frame:
             axis._axinfo["grid"]["color"] = (0.9, 0.9, 0.9, 1)
 
     def draw_frame(self, i):
-        centroid = self.results.centroid[i]
-        corner = centroid - (self.box / 2 if self.follow else centroid % self.box)
+        x_c = self.results.x_c[i]
+        corner = x_c - (self.box / 2 if self.follow else x_c % self.box)
         self.draw_flow(i, corner)
         self.draw_eel(i, corner)
         self.draw_title(i)
@@ -161,15 +160,14 @@ class Frame:
         h, (lx, ly) = self.results.h, self.box
         shift_x, shift_y = np.floor(corner / h).astype(int)
         x, y = shift_x * h - corner[0], shift_y * h - corner[1]
-        flow = np.roll(
-            self.results.compute_background_slice(i), (-shift_y, -shift_x), axis=(0, 1)
-        )
+        flow = self.results.compute_background_slice(i)
+        flow = np.roll(flow, (-shift_y, -shift_x), axis=(0, 1))
         self.image.set_data(np.pad(flow, ((0, 1), (0, 1)), mode="wrap"))
         self.image.set_extent((x - h / 2, x + lx + h / 2, y - h / 2, y + ly + h / 2))
 
     def draw_eel(self, i, corner):
         midline = self.results.midline[i] - corner
-        outline = compute_eel_outline(midline, self.results.settings.width)
+        outline = compute_eel_outline(midline, self.results.cfg.width)
         for copy, body, head in zip(self.copies, self.bodies, self.heads):
             body.set_xy(outline + copy)
             head.set_data(*(midline[:1] + copy).T)
@@ -177,9 +175,9 @@ class Frame:
             self.trail.set_data(*self.head_path[: i + 1].T)
 
     def draw_title(self, i):
-        cfg = self.results.settings
+        cfg = self.results.cfg
         beats = self.results.t[i] * abs(cfg.freq)
-        moved = np.hypot(*(self.results.centroid[i] - self.results.start))
+        moved = np.hypot(*(self.results.x_c[i] - self.results.start))
         self.title.set_text(
             f"Tail Beats: {beats:4.1f}     "
             f"Distance Travelled: {moved / cfg.eel_length:5.2f} body lengths"

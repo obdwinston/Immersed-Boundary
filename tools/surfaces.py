@@ -2,6 +2,8 @@ import numpy as np
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from skimage.measure import marching_cubes
 
+from solver.profiles import compute_half_thickness
+
 LIGHT = np.array([-0.35, -0.55, 0.75])
 EEL_GREY = 0.42
 VORTEX_OPACITY = 0.6
@@ -26,7 +28,7 @@ def draw_surfaces(results, i, corner, level, colours):
 
 
 def compute_vortex_surface(results, i, corner, level):
-    cfg, h = results.settings, results.h
+    cfg, h = results.cfg, results.h
     shift = np.floor(corner / h).astype(int)
     q = compute_whole_volume(results.q[i], shift, cfg.symmetric)
     q = np.pad(q, ((0, 1), (0, 1), (0, 0)), mode="wrap")
@@ -48,10 +50,11 @@ def compute_whole_volume(stored, shift, symmetric):
 
 
 def compute_eel_surface(results, i, corner):
-    cfg, box = results.settings, results.box[:2]
+    cfg, box = results.cfg, results.box[:2]
     midline = results.midline[i] - corner
-    half_width = compute_half_thickness(len(midline), cfg.width)
-    half_height = compute_half_thickness(len(midline), cfg.height)
+    s = np.linspace(0, 1, len(midline))
+    half_width = compute_half_thickness(s, cfg.width)
+    half_height = compute_half_thickness(s, cfg.height)
     around = np.linspace(0, 2 * np.pi, 33)
     sideways = np.outer(half_width, np.cos(around))[..., None]
     upwards = np.outer(half_height, np.sin(around))
@@ -73,15 +76,9 @@ def compute_eel_surface(results, i, corner):
 
 
 def compute_eel_outline(midline, width):
-    across = compute_half_thickness(len(midline), width)[:, None] * compute_normals(
-        midline
-    )
+    s = np.linspace(0, 1, len(midline))
+    across = compute_half_thickness(s, width)[:, None] * compute_normals(midline)
     return np.concatenate((midline + across, (midline - across)[::-1]))
-
-
-def compute_half_thickness(n_points, size):
-    s = np.linspace(0, 1, n_points)
-    return 0.5 * size * np.sqrt(s) * (1 - s) / (np.sqrt(1 / 3) * 2 / 3)
 
 
 def compute_normals(midline):

@@ -3,7 +3,7 @@ import torch
 from solver.stencil import Stencil
 
 
-def advance_step(t, cfg, fluid, eel):
+def advance_step(cfg, t, fluid, eel):
     fluid.advance_fluid()
 
     R, k = eel.compute_rotation(), eel.k
@@ -14,7 +14,7 @@ def advance_step(t, cfg, fluid, eel):
     omega_d = k * compute_cross(r, u_d).sum(0) / J
     u_d = u_d - compute_cross(omega_d, r)
 
-    stencil = Stencil(fluid, eel.x_c + r)
+    stencil = Stencil(cfg, fluid, eel.x_c + r)
     u_p = stencil.interpolate_velocity()
 
     u_c = (1 - k) * (u_p - u_d).mean(0)

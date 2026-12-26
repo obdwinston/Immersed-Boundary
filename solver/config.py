@@ -1,6 +1,7 @@
 import math
 import tomllib
 from dataclasses import dataclass, fields
+from pathlib import Path
 
 KINDS = {
     int: "a whole number",
@@ -53,14 +54,21 @@ class Config:
     def __post_init__(self):
         self.check_types()
         require(self.nx >= 8 and self.ny >= 8, "nx and ny must be at least 8")
+        self.set_up_grid()
+        self.check_values()
+        self.set_up_schedule()
+        self.reynolds = self.rho * abs(self.freq) * self.eel_length**2 / self.mu
+        self.paths = OutputPaths(self.out_dir)
+
+    def set_up_grid(self):
         self.h = self.lx / self.nx
         self.ly = self.ny * self.h
         self.lz = self.nz * self.h
         self.planes = self.nz // 2 + 1 if self.symmetric else self.nz
+        self.shape = self.planes, self.ny, self.nx
         self.dV = self.h**2 if self.nz == 1 else self.h**3
-        self.check_values()
 
-        self.reynolds = self.rho * abs(self.freq) * self.eel_length**2 / self.mu
+    def set_up_schedule(self):
         self.steps_per_beat = round(1 / (abs(self.freq) * self.dt))
         self.n_steps = round(self.n_beats * self.steps_per_beat)
         self.start_step = round(self.output_start * self.steps_per_beat)
@@ -112,10 +120,20 @@ class Config:
         require(self.frames_per_beat >= 1, "frames_per_beat must be at least 1")
 
 
+class OutputPaths:
+    def __init__(self, folder):
+        self.frames = Path(folder, "frames")
+        self.settings = Path(folder, "settings.json")
+        self.beats = Path(folder, "swim.csv")
+        self.checkpoint = Path(folder, "checkpoint.pt")
+
+
 def read_config(path):
     try:
         with open(path, "rb") as file:
             groups = tomllib.load(file)
+    except FileNotFoundError:
+        raise SystemExit(f"Cannot read {path}: there is no such file")
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise SystemExit(f"Cannot read {path}: {error}")
 
@@ -124,9 +142,13 @@ def read_config(path):
         given.update(value if isinstance(value, dict) else {name: value})
     names = {field.name for field in fields(Config)}
     unknown, missing = given.keys() - names, names - given.keys()
-    require(not unknown, f"unknown: {', '.join(sorted(unknown))}")
-    require(not missing, f"missing: {', '.join(sorted(missing))}")
+    require(not unknown, join_names(unknown, "is not a setting"))
+    require(not missing, join_names(missing, "is missing"))
     return Config(**given)
+
+
+def join_names(names, problem):
+    return ", ".join(f"{name} {problem}" for name in sorted(names))
 
 
 def require(condition, message):

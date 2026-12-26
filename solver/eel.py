@@ -2,6 +2,8 @@ import math
 
 import torch
 
+from solver.profiles import compute_curvature_amplitude, compute_half_thickness
+
 
 class Eel:
     def __init__(self, cfg, device):
@@ -37,7 +39,7 @@ class Eel:
         cfg, s = self.cfg, self.s / self.cfg.eel_length
         t_r = min(1, abs(cfg.freq) * t / cfg.ramp_beats) if cfg.ramp_beats > 0 else 1
         ramp = compute_smooth_step(t_r)
-        A = cfg.curv_head + (cfg.curv_tail - cfg.curv_head) * s
+        A = compute_curvature_amplitude(cfg, s)
         phase = 2 * math.pi * (cfg.waves * s - cfg.freq * t) + math.radians(cfg.phase0)
         kappa_0 = self.compute_steering(t)
         return ramp * A * torch.sin(phase) + kappa_0
@@ -52,8 +54,8 @@ class Eel:
         self.steering = t, self.compute_steering(t), target
 
     def compute_shape(self, t):
-        psi = self.integrate(compute_midpoints(self.compute_curvature(t)))
-        m = self.integrate(compute_direction(compute_midpoints(psi)))
+        psi = self.integrate_from_head(compute_midpoints(self.compute_curvature(t)))
+        m = self.integrate_from_head(compute_direction(compute_midpoints(psi)))
         across = compute_direction(psi + math.pi / 2)
         r_d = m[self.section] + self.n * across[self.section] + self.z * self.k
         return r_d - r_d.mean(0)
@@ -62,7 +64,7 @@ class Eel:
         eps = 0.25 * self.cfg.dt
         return (self.compute_shape(t + eps) - self.compute_shape(t - eps)) / (2 * eps)
 
-    def integrate(self, f):
+    def integrate_from_head(self, f):
         ds = self.s[1] - self.s[0]
         return torch.cat((torch.zeros_like(f[:1]), ds * torch.cumsum(f, 0)))
 
@@ -71,14 +73,8 @@ class Eel:
         return self.k.new_tensor([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
     def compute_midline(self, t):
-        return (
-            self.x_c
-            + self.compute_shape(t)[self.on_midline] @ self.compute_rotation().T
-        )
-
-
-def compute_half_thickness(s, size):
-    return 0.5 * size * torch.sqrt(s) * (1 - s) / (math.sqrt(1 / 3) * 2 / 3)
+        r_d = self.compute_shape(t)[self.on_midline]
+        return self.x_c + r_d @ self.compute_rotation().T
 
 
 def compute_smooth_step(fraction):
