@@ -18,6 +18,8 @@ from solver.output import (
 )
 from solver.timestep import advance_step
 
+STILL_SPEED = 0.001
+
 
 @torch.inference_mode()
 def run_simulation(cfg, device, precision, restart=False):
@@ -93,8 +95,9 @@ def finish_beat(cfg, state, eel):
         _, x_before, y_before, *_ = state.beats[-1]
         dx, dy = x - x_before, y - y_before
         speed = math.hypot(dx, dy) / cfg.eel_length
-        direction = math.degrees(math.atan2(dy, dx))
-        angle = math.remainder(direction - cfg.heading, 360)
+        if speed > STILL_SPEED:
+            direction = math.degrees(math.atan2(dy, dx))
+            angle = math.remainder(direction - cfg.heading, 360)
     beat = state.step // cfg.steps_per_beat
     state.beats.append([beat, x, y, speed, angle, thrust])
     state.thrust_sum = 0
