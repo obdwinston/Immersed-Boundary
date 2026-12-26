@@ -24,6 +24,7 @@ class Frame:
         self.set_up_eel()
         if results.has_vortices:
             self.set_up_vortices()
+        self.fix_layout()
 
     def set_up_figure(self, dpi):
         flow_height = WIDTH * self.box[1] / self.box[0] + 1 + 2 * MARGIN
@@ -142,6 +143,11 @@ class Frame:
             axis.pane.set_facecolor((1, 1, 1, 0))
             axis.pane.set_edgecolor("#cccccc")
             axis._axinfo["grid"]["color"] = (0.9, 0.9, 0.9, 1)
+
+    def fix_layout(self):
+        self.draw_title(0)
+        self.figure.draw_without_rendering()
+        self.figure.set_layout_engine("none")
 
     def draw_frame(self, i):
         x_c = self.results.x_c[i]
