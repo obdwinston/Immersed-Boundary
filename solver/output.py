@@ -37,7 +37,7 @@ def print_warning(message):
 
 
 def print_finish(cfg):
-    print(f"Saved the results in {cfg.out_dir}")
+    print(f"Saved the results in {cfg.paths.frames.parent}/")
 
 
 def save_settings(cfg):
@@ -109,7 +109,10 @@ class ProgressTable:
         )
 
     def add_beat(self, step, speed, angle, thrust):
-        self.add_step(step, f"{speed:.4f}", f"{angle:.1f}", f"{thrust:.3e}")
+        if self.cfg.tethered:
+            self.add_step(step, thrust=f"{thrust:.3e}")
+        else:
+            self.add_step(step, f"{speed:.4f}", f"{angle:.1f}")
 
 
 def print_row(beat, speed, angle, thrust, elapsed, remaining, done):

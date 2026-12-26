@@ -132,6 +132,8 @@ def read_config(path):
     try:
         with open(path, "rb") as file:
             groups = tomllib.load(file)
+    except FileNotFoundError:
+        raise SystemExit(f"Cannot read {path}: there is no such file")
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise SystemExit(f"Cannot read {path}: {error}")
 
@@ -140,9 +142,13 @@ def read_config(path):
         given.update(value if isinstance(value, dict) else {name: value})
     names = {field.name for field in fields(Config)}
     unknown, missing = given.keys() - names, names - given.keys()
-    require(not unknown, f"unknown: {', '.join(sorted(unknown))}")
-    require(not missing, f"missing: {', '.join(sorted(missing))}")
+    require(not unknown, join_names(unknown, "is not a setting"))
+    require(not missing, join_names(missing, "is missing"))
     return Config(**given)
+
+
+def join_names(names, problem):
+    return ", ".join(f"{name} {problem}" for name in sorted(names))
 
 
 def require(condition, message):

@@ -17,7 +17,7 @@ class Results:
         self.frames = paths.frames
         self.numbers = sorted(path.stem[4:] for path in self.frames.glob("eel_*.npz"))
         if not self.numbers:
-            raise SystemExit(f"There are no frames in {self.frames} yet")
+            raise SystemExit(f"There are no frames in {self.frames}/ yet")
         eel = [np.load(self.frames / f"eel_{number}.npz") for number in self.numbers]
         self.t = np.array([frame["t"] for frame in eel])
         self.midline = np.array([frame["midline"][:, :2] for frame in eel])
@@ -55,7 +55,7 @@ class Results:
 
 def read_settings(path):
     if not path.exists():
-        raise SystemExit(f"There is no run in {path.parent}")
+        raise SystemExit(f"There is no run in {path.parent}/")
     return SimpleNamespace(**json.loads(path.read_text()))
 
 
