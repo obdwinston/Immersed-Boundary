@@ -27,7 +27,7 @@ caffeinate -i .venv/bin/python main.py
 .venv/bin/python tools/animate.py --dpi 320 --zen
 ```
 
-To continue a stopped run from its last checkpoint, add `--restart`.
+To continue a stopped run from its last checkpoint, add `--restart`. Without it, a new run deletes the previous frames and checkpoint in `output/`.
 
 The flow is solved in 32-bit on a Mac GPU and in 64-bit elsewhere. To use 32-bit on any device, add `--precision 32`.
 
@@ -81,12 +81,12 @@ Units are given in terms of length $`\mathrm{L}`$, mass $`\mathrm{M}`$ and time 
 | $`\rho`$                                   | Fluid density                                                       | $`\mathrm{M\,L^{-3}}`$         |
 | $`\mu`$                                    | Dynamic viscosity                                                   | $`\mathrm{M\,L^{-1}\,T^{-1}}`$ |
 | $`\kappa`$                                 | Prescribed curvature of the midline                                 | $`\mathrm{L^{-1}}`$            |
-| $`A(s)`$                                   | Curvature amplitude, growing from head to tail                      | $`\mathrm{L^{-1}}`$            |
+| $`A(s)`$                                   | Curvature amplitude, varying linearly from head to tail             | $`\mathrm{L^{-1}}`$            |
 | $`\kappa_0`$                               | Steering curvature, added along the whole body                      | $`\mathrm{L^{-1}}`$            |
 | $`\kappa_\mathrm{s}`$                      | Steering curvature at the start of the current beat                 | $`\mathrm{L^{-1}}`$            |
 | $`t_\mathrm{s}`$                           | Fraction of the current beat completed, from 0 to 1                 | —                              |
 | $`K`$                                      | Steering strength, given as `steer_gain`                            | $`\mathrm{L^{-1}}`$            |
-| $`\beta`$                                  | Angle from `heading` to the direction of travel over the last beat, anticlockwise, zero until one beat after the ramp | $`\mathrm{rad}`$               |
+| $`\beta`$                                  | Angle from `heading` to the direction of travel over the last beat, anticlockwise, zero until one beat after the ramp and whenever the eel is still | $`\mathrm{rad}`$               |
 | $`k`$                                      | Number of waves along the body                                      | —                              |
 | $`f`$                                      | Tail-beat frequency                                                 | $`\mathrm{T^{-1}}`$            |
 | $`\phi_0`$                                 | Phase of the wave at $`t = 0`$, given in degrees as `phase0`        | $`\mathrm{rad}`$               |
