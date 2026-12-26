@@ -1,4 +1,4 @@
-<a href="https://youtu.be/aIDrdVEt3uU"><img src="docs/eel.gif" alt="Eel swimming"></a>
+<a href="https://youtu.be/c8wVPbRtkVw"><img src="docs/eel.gif" alt="Eel swimming"></a>
 
 ## Setup
 
