@@ -28,7 +28,7 @@ class RefinedFluid(Fluid):
         whole = Box(
             (nz, cfg.ny, cfg.nx),
             cfg.h,
-            cfg.refinement_ratio,
+            cfg.ratio,
             None,
             cfg.symmetric,
             self.field,
@@ -56,7 +56,7 @@ class RefinedFluid(Fluid):
 
     def add_box(self, first, n):
         cfg, level = self.cfg, len(self.boxes)
-        h, ratio = cfg.h / cfg.refinement_ratio**level, cfg.refinement_ratio
+        h, ratio = cfg.h / cfg.ratio**level, cfg.ratio
         box = Box(n, h, ratio, first, cfg.symmetric, self.field)
         self.transfers.append(Transfer(self.boxes[-1], box))
         self.boxes.append(box)
@@ -113,12 +113,12 @@ class RefinedFluid(Fluid):
         phi = 0
         for _ in range(cycles):
             for level, (box, solver) in enumerate(zip(self.boxes, self.solvers)):
-                rhs = box.find_inside(compute_divergence(box.u, box.h))
+                rhs = box.find_interior(compute_divergence(box.u, box.h))
                 box.phi = box.make_field()
                 if level > 0:
                     self.transfers[level - 1].fill_phi()
                     subtract_ghosts(box, rhs)
-                box.find_inside(box.phi).copy_(solver.solve(rhs))
+                box.find_interior(box.phi).copy_(solver.solve(rhs))
                 if level > 0:
                     box.fill_top(box.phi)
                 else:
@@ -159,6 +159,6 @@ class RefinedFluid(Fluid):
 
     def compute_top_speed(self):
         return max(
-            sum(box.find_inside(u_i).abs() for u_i in box.u).max().item()
+            sum(box.find_interior(u_i).abs() for u_i in box.u).max().item()
             for box in self.boxes
         )

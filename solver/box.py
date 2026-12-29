@@ -15,7 +15,7 @@ class Box:
     def make_field(self):
         return self.field.new_zeros(self.shape)
 
-    def find_inside(self, a, face_axis=None):
+    def find_interior(self, a, face_axis=None):
         slots = [
             slice(g, g + m + is_face_along(dim, face_axis))
             for dim, (m, g) in enumerate(zip(self.n, self.ghosts))

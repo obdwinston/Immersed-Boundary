@@ -83,7 +83,7 @@ class Transfer:
 
     def restrict(self, coarse, fine, face_axis=None):
         ratio = self.fine.ratio
-        a = self.fine.find_inside(fine, face_axis)
+        a = self.fine.find_interior(fine, face_axis)
         for dim in range(3):
             before = (slice(None),) * dim
             if is_face_along(dim, face_axis):

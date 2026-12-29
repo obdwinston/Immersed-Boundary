@@ -26,7 +26,7 @@ def list_times(cfg, t):
 def plan_boxes(cfg, low, high, old=()):
     size = [b - a for a, b in zip(low, high)]
     check_domain(cfg, size, has_turned=bool(old))
-    ratio = cfg.refinement_ratio
+    ratio = cfg.ratio
     room = [n // 2 - GHOSTS for n in (cfg.nz, cfg.ny, cfg.nx)]
     places = []
     for level in range(1, cfg.levels + 1):
@@ -70,7 +70,7 @@ def describe_free_turn(cfg):
 
 
 def count_needed_cells(cfg, length):
-    ratio = cfg.refinement_ratio
+    ratio = cfg.ratio
     half = (length + compute_margin(cfg)) / 2 / cfg.h_p + ratio / 2
     for _ in range(cfg.levels - 1):
         half = math.ceil(half / ratio) + count_gap_cells(cfg)
@@ -78,7 +78,7 @@ def count_needed_cells(cfg, length):
 
 
 def count_gap_cells(cfg):
-    return GAP_CELLS + (cfg.refinement_ratio + 1) // 2
+    return GAP_CELLS + (cfg.ratio + 1) // 2
 
 
 def compute_margin(cfg):
@@ -86,7 +86,7 @@ def compute_margin(cfg):
 
 
 def compute_level_margin(cfg, level):
-    ratio, margin = cfg.refinement_ratio, compute_margin(cfg)
+    ratio, margin = cfg.ratio, compute_margin(cfg)
     for outer in reversed(range(level, cfg.levels)):
         gap = (GAP_CELLS + 1.5 + ratio / 2) * cfg.h / ratio**outer
         margin += max(margin, gap)

@@ -52,13 +52,13 @@ class Config:
     log_per_beat: int
 
     levels: int = 0
-    refinement_ratio: int = 2
+    ratio: int = 2
 
     def __post_init__(self):
         self.check_types()
         require(self.nx >= 8 and self.ny >= 8, "nx and ny must be at least 8")
         require(0 <= self.levels <= 4, "levels must be from 0 to 4")
-        require(2 <= self.refinement_ratio <= 4, "refinement_ratio must be from 2 to 4")
+        require(2 <= self.ratio <= 4, "ratio must be from 2 to 4")
         self.set_up_grid()
         self.check_values()
         self.set_up_schedule()
@@ -71,7 +71,7 @@ class Config:
         self.lz = self.nz * self.h
         self.planes = self.nz // 2 + 1 if self.symmetric else self.nz
         self.shape = self.planes, self.ny, self.nx
-        self.h_p = self.h / self.refinement_ratio**self.levels
+        self.h_p = self.h / self.ratio**self.levels
         self.dV = self.h_p**2 if self.nz == 1 else self.h_p**3
 
     def set_up_schedule(self):
@@ -107,7 +107,7 @@ class Config:
         require(
             self.levels == 0 or diffusion <= 1 / (4 if self.nz == 1 else 6),
             f"mu/rho*dt/h^2 = {diffusion:.2f} on the smallest cells must be at most "
-            "1/6 in 3D or 1/4 in 2D: reduce dt, levels or refinement_ratio",
+            "1/6 in 3D or 1/4 in 2D: reduce dt, levels or ratio",
         )
         require(self.freq != 0, "freq must not be zero")
         require(
@@ -117,7 +117,7 @@ class Config:
         require(self.n_beats > 0, "n_beats must be positive")
         require(
             0 < self.eel_length < min(self.lx, self.ly),
-            "eel_length must be positive, and shorter than the box",
+            "eel_length must be positive, and shorter than the domain",
         )
         require(self.width >= 0, "width must not be negative")
         require(self.nz > 1 or self.height == 0, "a 2D run needs height = 0")

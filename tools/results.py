@@ -14,7 +14,7 @@ class Results:
         paths = OutputPaths(folder)
         self.cfg = cfg = read_settings(paths.settings)
         self.h = cfg.lx / cfg.nx
-        self.h_p = self.h / cfg.refinement_ratio**cfg.levels
+        self.h_p = self.h / cfg.ratio**cfg.levels
         self.box = np.array([cfg.nx, cfg.ny, cfg.nz]) * self.h
         self.start = read_start(paths.beats)
 
@@ -35,8 +35,8 @@ class Results:
         self.has_vortices = cfg.nz > 1 and cfg.save_vorticity
         if self.has_vortices:
             self.vortex_level = find_vortex_level(cfg)
-            self.nz_v = cfg.nz * cfg.refinement_ratio**self.vortex_level
-            self.h_v = self.h / cfg.refinement_ratio**self.vortex_level
+            self.nz_v = cfg.nz * cfg.ratio**self.vortex_level
+            self.h_v = self.h / cfg.ratio**self.vortex_level
             self.read_volumes("q")
             self.read_volumes("vorticity")
 
@@ -45,13 +45,8 @@ class Results:
 
     def count_cells(self):
         cfg = self.cfg
-        volume = (
-            cfg.nx
-            * cfg.ny
-            * cfg.nz
-            * cfg.refinement_ratio ** (3 * find_vortex_level(cfg))
-        )
-        return volume + cfg.nx * cfg.ny * cfg.refinement_ratio ** (2 * cfg.levels)
+        volume = cfg.nx * cfg.ny * cfg.nz * cfg.ratio ** (3 * find_vortex_level(cfg))
+        return volume + cfg.nx * cfg.ny * cfg.ratio ** (2 * cfg.levels)
 
     def read_volumes(self, name):
         if not (self.frames / f"{name}_{self.numbers[0]}.npy").exists():
@@ -75,7 +70,7 @@ class Results:
 
     def compute_slice(self, name, i, prepare=np.asarray):
         coarse, *fine = (volumes[i] for volumes in self.volumes[name])
-        middle, ratio = self.cfg.nz // 2, self.cfg.refinement_ratio
+        middle, ratio = self.cfg.nz // 2, self.cfg.ratio
         field = prepare(coarse[middle])[None]
         for level in range(1, self.cfg.levels + 1):
             field = increase_resolution(field, ratio, axes=(1, 2))
@@ -87,14 +82,14 @@ class Results:
         return field[0]
 
     def find_middle_plane(self, level, first):
-        ratio = self.cfg.refinement_ratio
+        ratio = self.cfg.ratio
         if self.cfg.nz == 1:
             return 0
         return self.cfg.nz // 2 * ratio**level - first - ratio
 
     def compute_volume(self, name, i):
         coarse, *fine = (volumes[i] for volumes in self.volumes[name])
-        field, ratio = np.asarray(coarse), self.cfg.refinement_ratio
+        field, ratio = np.asarray(coarse), self.cfg.ratio
         for level in range(1, self.vortex_level + 1):
             field = increase_resolution(field, ratio, axes=(1, 2))
             field = increase_resolution(
@@ -106,7 +101,7 @@ class Results:
 
     def find_box_edges(self, i, level):
         first, n = self.boxes[i][level - 1]
-        h = self.h / self.cfg.refinement_ratio**level
+        h = self.h / self.cfg.ratio**level
         low, high = first[::-1] * h, (first + n)[::-1] * h
         if self.cfg.symmetric:
             high[2] = self.box[2] - low[2]
@@ -116,14 +111,12 @@ class Results:
 def read_settings(path):
     if not path.exists():
         raise SystemExit(f"There is no run in {path.parent}/")
-    return SimpleNamespace(
-        **{"levels": 0, "refinement_ratio": 2, **json.loads(path.read_text())}
-    )
+    return SimpleNamespace(**{"levels": 0, "ratio": 2, **json.loads(path.read_text())})
 
 
 def find_vortex_level(cfg):
     level = 0
-    while level < cfg.levels and cfg.nz * cfg.refinement_ratio**level < FINEST_LAYERS:
+    while level < cfg.levels and cfg.nz * cfg.ratio**level < FINEST_LAYERS:
         level += 1
     return level
 
