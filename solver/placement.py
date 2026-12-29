@@ -6,7 +6,7 @@ from solver.box import GHOSTS
 from solver.config import require
 from solver.eel import compute_direction
 
-MARGIN = 0.05
+MARGIN = 0.025
 MARGIN_CELLS = 8
 GAP_CELLS = 3
 SAMPLES = 16
