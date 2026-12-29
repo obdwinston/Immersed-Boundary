@@ -47,7 +47,7 @@ caffeinate -i .venv/bin/python main.py
 
 ## Algorithm
 
-For additional details, see [Deformation](docs/deformation.png), [Kinematics](docs/kinematics.png) and [Notation](docs/notation.png).
+For additional details, see [Mesh Refinement](docs/refinement.png), [Deformation](docs/deformation.png), [Kinematics](docs/kinematics.png) and [Notation](docs/notation.png).
 
 ![Algorithm](docs/algorithm.png)
 
