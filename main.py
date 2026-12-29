@@ -35,11 +35,11 @@ def read_arguments():
         "--precision",
         type=int,
         choices=(32, 64),
-        help="bits per number in the fluid (default: 32 on a Mac GPU, 64 elsewhere)",
+        default=32,
+        help="bits per number in the fluid (default: 32)",
     )
     args = parser.parse_args()
     args.device = args.device or find_device()
-    args.precision = args.precision or find_precision(args.device)
     if args.device == "mps" and args.precision == 64:
         parser.error("a Mac GPU only supports --precision 32")
     return args
@@ -49,10 +49,6 @@ def find_device():
     if torch.cuda.is_available():
         return "cuda"
     return "mps" if torch.backends.mps.is_available() else "cpu"
-
-
-def find_precision(device):
-    return 32 if device == "mps" else 64
 
 
 if __name__ == "__main__":
