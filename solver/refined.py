@@ -25,7 +25,7 @@ class RefinedFluid(Fluid):
         self.field = torch.zeros((), device=device, dtype=dtype)
         self.margin = compute_margin(cfg)
         nz = cfg.nz // 2 if cfg.symmetric else cfg.nz
-        whole = Box(
+        base = Box(
             (nz, cfg.ny, cfg.nx),
             cfg.h,
             cfg.ratio,
@@ -33,9 +33,9 @@ class RefinedFluid(Fluid):
             cfg.symmetric,
             self.field,
         )
-        self.boxes = [whole]
-        self.solvers = [PeriodicPoisson(whole)]
-        self.phi = whole.phi
+        self.boxes = [base]
+        self.solvers = [PeriodicPoisson(base)]
+        self.phi = base.phi
         self.transfers = []
 
     def follow_eel(self, t, eel):

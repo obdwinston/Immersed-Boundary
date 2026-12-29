@@ -60,7 +60,7 @@ def check_domain(cfg, size, has_turned):
         fits,
         f"the boxes around the eel need at least nx = {nx}, ny = {ny}"
         + (f", nz = {nz}" if cfg.nz > 1 else "")
-        + ": enlarge the domain or reduce levels",
+        + " cells of the same size: enlarge the domain or reduce levels",
     )
 
 

@@ -30,7 +30,7 @@ class Transfer:
 
     def find_coarse_slots(self, dim, index):
         index = index - self.coarse.first[dim]
-        if self.coarse.is_whole and dim > 0:
+        if self.coarse.is_base and dim > 0:
             index = index % self.coarse.n[dim]
         return index + self.coarse.ghosts[dim]
 

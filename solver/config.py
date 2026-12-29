@@ -91,7 +91,8 @@ class Config:
             value = getattr(self, field.name)
             allowed = (int, float) if field.type is float else (field.type,)
             kind = KINDS[field.type]
-            require(type(value) in allowed, f"{field.name} = {value!r} must be {kind}")
+            given = "" if value is None else f" = {value!r}"
+            require(type(value) in allowed, f"{field.name}{given} must be {kind}")
 
     def check_values(self):
         h, lz = self.h, self.lz
@@ -119,6 +120,10 @@ class Config:
             0 < self.eel_length < min(self.lx, self.ly),
             "eel_length must be positive, and shorter than the domain",
         )
+        require(
+            self.eel_length >= self.h_p,
+            "eel_length must be at least the size of the smallest cell",
+        )
         require(self.width >= 0, "width must not be negative")
         require(self.nz > 1 or self.height == 0, "a 2D run needs height = 0")
         require(0 <= self.height < lz, "height must be in [0, lz), lz = nz*lx/nx")
@@ -126,6 +131,7 @@ class Config:
             self.nz == 1 or self.height + self.kernel * h < lz,
             "in 3D, lz must exceed height + kernel*lx/nx",
         )
+        require(self.ramp_beats >= 0, "ramp_beats must not be negative")
         require(self.steer_gain >= 0, "steer_gain must not be negative")
         require(self.checkpoint_every >= 0, "checkpoint_every must not be negative")
         require(self.output_start >= 0, "output_start must not be negative")

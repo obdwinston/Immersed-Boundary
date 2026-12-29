@@ -8,7 +8,7 @@ from solver.operators import merge_operations
 def add_momentum(u, v, dt_h, nu_dt_hh):
     result = []
     for i, (u_i, v_i) in enumerate(zip(u, v)):
-        flux, spread = 0, 0
+        flux, diffusion = 0, 0
         for j, v_j in enumerate(v):
             if i == j:
                 middle = (0.5 * (v_i + find_next(v_i, i))) ** 2
@@ -18,8 +18,8 @@ def add_momentum(u, v, dt_h, nu_dt_hh):
                     0.25 * (v_i + find_previous(v_i, j)) * (v_j + find_previous(v_j, i))
                 )
                 flux = flux + find_next(edge, j) - edge
-            spread = spread + find_next(v_i, j) + find_previous(v_i, j) - 2 * v_i
-        result.append(u_i - dt_h * flux + nu_dt_hh * spread)
+            diffusion = diffusion + find_next(v_i, j) + find_previous(v_i, j) - 2 * v_i
+        result.append(u_i - dt_h * flux + nu_dt_hh * diffusion)
     return result
 
 

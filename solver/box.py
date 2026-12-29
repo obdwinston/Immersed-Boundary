@@ -4,7 +4,7 @@ GHOSTS = 2
 class Box:
     def __init__(self, n, h, ratio, first, mirrored, field):
         self.n, self.h, self.ratio, self.mirrored = n, h, ratio, mirrored
-        self.is_whole = first is None
+        self.is_base = first is None
         self.first = first or (0, 0, 0)
         self.ghosts = 0 if n[0] == 1 else GHOSTS, GHOSTS, GHOSTS
         self.shape = tuple(m + 2 * g for m, g in zip(n, self.ghosts))
@@ -27,11 +27,11 @@ class Box:
         return [n // (d * self.ratio) for n, d in zip(self.n, (depth, 2, 2))]
 
     def compute_clearance(self, low, high):
-        gaps = []
+        clearances = []
         for axis in range(2):
             first, n = self.first[2 - axis], self.n[2 - axis]
-            gaps += low[axis] - first * self.h, (first + n) * self.h - high[axis]
-        return min(gaps)
+            clearances += low[axis] - first * self.h, (first + n) * self.h - high[axis]
+        return min(clearances)
 
     def fill_top(self, a, is_w=False):
         if not self.mirrored:
