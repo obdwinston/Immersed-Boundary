@@ -21,11 +21,11 @@ def main():
     results = Results(args.dir, args.field)
     scales = compute_colour_scales(results, args.clip)
     n_frames = math.ceil(args.partial * len(results))
-    options = (args.dir, args.field, scales, args.dpi, args.follow, args.zen)
+    options = args.dir, args.field, scales, args.dpi, args.follow, args.zen
     width, height = set_up_frame(*options).figure.canvas.get_width_height()
 
     encoder = set_up_encoder(args.out, width, height, args.fps)
-    n_workers = compute_worker_count(results.cfg)
+    n_workers = compute_worker_count(results)
     with Pool(n_workers, initializer=set_up_worker, initargs=options) as pool:
         pictures = pool.imap(draw_frame, range(n_frames), chunksize=2)
         with suppress(BrokenPipeError), encoder.stdin:
@@ -84,7 +84,7 @@ def compute_colour_scales(results, clip):
     if results.has_vortices:
         scales["q"] = results.cfg.freq**2
         scales["vorticity"] = compute_typical_peak(
-            lambda i: results.find_middle_slice(results.vorticity[i])
+            lambda i: results.compute_slice("vorticity", i)
         )
     return scales
 
@@ -99,9 +99,9 @@ def set_up_encoder(path, width, height, fps):
     return subprocess.Popen(command, stdin=subprocess.PIPE)
 
 
-def compute_worker_count(cfg):
+def compute_worker_count(results):
     memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    memory_per_worker = BYTES_PER_CELL * cfg.nx * cfg.ny * cfg.nz
+    memory_per_worker = BYTES_PER_CELL * results.count_cells()
     return max(1, min(os.cpu_count(), int(0.6 * memory / memory_per_worker)))
 
 

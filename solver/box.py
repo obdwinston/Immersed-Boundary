@@ -1,0 +1,58 @@
+GHOSTS = 2
+
+
+class Box:
+    def __init__(self, n, h, ratio, first, mirrored, field):
+        self.n, self.h, self.ratio, self.mirrored = n, h, ratio, mirrored
+        self.is_whole = first is None
+        self.first = first or (0, 0, 0)
+        self.ghosts = 0 if n[0] == 1 else GHOSTS, GHOSTS, GHOSTS
+        self.shape = tuple(m + 2 * g for m, g in zip(n, self.ghosts))
+        self.field = field
+        self.u = [self.make_field() for _ in range(2 if n[0] == 1 else 3)]
+        self.phi = self.make_field()
+
+    def make_field(self):
+        return self.field.new_zeros(self.shape)
+
+    def find_inside(self, a, face_axis=None):
+        slots = [
+            slice(g, g + m + is_face_along(dim, face_axis))
+            for dim, (m, g) in enumerate(zip(self.n, self.ghosts))
+        ]
+        return a[tuple(slots)]
+
+    def find_half_size(self):
+        depth = 1 if self.mirrored else 2
+        return [n // (d * self.ratio) for n, d in zip(self.n, (depth, 2, 2))]
+
+    def compute_clearance(self, low, high):
+        gaps = []
+        for axis in range(2):
+            first, n = self.first[2 - axis], self.n[2 - axis]
+            gaps += low[axis] - first * self.h, (first + n) * self.h - high[axis]
+        return min(gaps)
+
+    def fill_top(self, a, is_w=False):
+        if not self.mirrored:
+            return
+        top = self.n[0] + GHOSTS
+        if is_w:
+            a[top], a[top + 1] = 0, -a[top - 1]
+        else:
+            a[top], a[top + 1] = a[top - 1], a[top - 2]
+
+    def fill_periodic(self, a, is_w=False):
+        for dim in range(1 if self.mirrored or self.n[0] == 1 else 0, 3):
+            n = self.n[dim]
+            a.narrow(dim, 0, GHOSTS).copy_(a.narrow(dim, n, GHOSTS))
+            a.narrow(dim, n + GHOSTS, GHOSTS).copy_(a.narrow(dim, GHOSTS, GHOSTS))
+        self.fill_top(a, is_w)
+        if self.mirrored and is_w:
+            a[2], a[1], a[0] = 0, -a[3], -a[4]
+        elif self.mirrored:
+            a[1], a[0] = a[2], a[3]
+
+
+def is_face_along(dim, face_axis):
+    return face_axis is not None and dim == 2 - face_axis

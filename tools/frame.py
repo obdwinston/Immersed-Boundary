@@ -3,12 +3,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, Normalize
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from matplotlib.collections import LineCollection
+from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 from surfaces import compute_eel_outline, draw_surfaces
 
 mpl.use("Agg")
 
 TEAL, CORAL, BODY, PLANE = "#0b7a83", "#e0552b", "#333333", "#2f6db5"
+LEVELS = "#2ca02c", "#f08c00", "#7b4fb3", "#c2408f"
 COLOUR_MAP = LinearSegmentedColormap.from_list("eel", [TEAL, "white", CORAL])
 LABELS = {"vorticity": "vorticity  ω", "pressure": "pressure  p"}
 WIDTH, MARGIN = 6.0, 0.25
@@ -24,6 +26,7 @@ class Frame:
         self.set_up_eel()
         if results.has_vortices:
             self.set_up_vortices()
+        self.set_up_boxes()
         self.fix_layout()
 
     def set_up_figure(self, dpi):
@@ -144,6 +147,20 @@ class Frame:
             axis.pane.set_edgecolor("#cccccc")
             axis._axinfo["grid"]["color"] = (0.9, 0.9, 0.9, 1)
 
+    def set_up_boxes(self):
+        self.outlines, self.edges = [], []
+        if self.zen or self.results.cfg.levels == 0:
+            return
+        for level in range(1, self.results.cfg.levels + 1):
+            style = {"colors": LEVELS[level - 1], "linewidths": 1}
+            outline = LineCollection([], zorder=2, label=f"Level {level}", **style)
+            self.outlines.append(self.axes.add_collection(outline, autolim=False))
+            if self.results.has_vortices:
+                edge = Line3DCollection([], clip_on=False, **style)
+                self.edges.append(edge)
+                self.vortex_axes.add_collection3d(edge, autolim=False)
+        self.axes.legend(loc="upper right", fontsize=8, frameon=False)
+
     def fix_layout(self):
         self.draw_title(0)
         self.figure.draw_without_rendering()
@@ -155,6 +172,7 @@ class Frame:
         self.draw_flow(i, corner)
         self.draw_eel(i, corner)
         self.draw_title(i)
+        self.draw_boxes(i, corner)
         if self.results.has_vortices:
             self.draw_vortices(i, corner)
         self.figure.canvas.draw()
@@ -163,7 +181,7 @@ class Frame:
     def draw_flow(self, i, corner):
         if self.image is None:
             return
-        h, (lx, ly) = self.results.h, self.box
+        h, (lx, ly) = self.results.h_p, self.box
         shift_x, shift_y = np.floor(corner / h).astype(int)
         x, y = shift_x * h - corner[0], shift_y * h - corner[1]
         flow = self.results.compute_background_slice(i)
@@ -179,6 +197,16 @@ class Frame:
             head.set_data(*(midline[:1] + copy).T)
         if not self.follow:
             self.trail.set_data(*self.head_path[: i + 1].T)
+
+    def draw_boxes(self, i, corner):
+        shift = np.append(corner, 0)
+        for level, outline in enumerate(self.outlines, start=1):
+            low, high = self.results.find_box_edges(i, level)
+            corners = np.array((low - shift, high - shift))
+            rectangle = compute_rectangle(corners[:, :2])
+            outline.set_segments([rectangle + copy for copy in self.copies])
+            if self.edges:
+                self.edges[level - 1].set_segments(compute_cuboid_edges(corners))
 
     def draw_title(self, i):
         cfg = self.results.cfg
@@ -196,3 +224,14 @@ class Frame:
             self.results, i, corner, self.scales["q"], self.colours
         )
         self.vortex_axes.add_collection3d(self.surfaces, autolim=False)
+
+
+def compute_rectangle(corners):
+    (x_a, y_a), (x_b, y_b) = corners
+    return np.array([(x_a, y_a), (x_b, y_a), (x_b, y_b), (x_a, y_b), (x_a, y_a)])
+
+
+def compute_cuboid_edges(corners):
+    rectangle = compute_rectangle(corners[:, :2])
+    bottom, top = (np.column_stack((rectangle, np.full(5, z))) for z in corners[:, 2])
+    return [bottom, top, *np.stack((bottom[:4], top[:4]), axis=1)]

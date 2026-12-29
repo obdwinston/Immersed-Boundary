@@ -47,8 +47,10 @@ def save_settings(cfg):
 def save_frame(cfg, number, t, fluid, eel, force, torque):
     if cfg.save_vorticity:
         save_field(cfg, number, "vorticity", fluid.compute_vorticity())
+        save_box_fields(cfg, number, "vorticity", fluid.compute_box_vorticity())
     if cfg.save_vorticity and cfg.nz > 1:
         save_field(cfg, number, "q", fluid.compute_q())
+        save_box_fields(cfg, number, "q", fluid.compute_box_q())
     if cfg.save_pressure:
         save_field(cfg, number, "pressure", fluid.compute_pressure())
     if cfg.save_velocity:
@@ -62,7 +64,13 @@ def save_frame(cfg, number, t, fluid, eel, force, torque):
         "torque": torque,
     }
     arrays = {name: vector.cpu().numpy() for name, vector in vectors.items()}
+    arrays["boxes"] = np.array(fluid.find_box_slots(), dtype=int)
     np.savez(cfg.paths.frames / f"eel_{number:05d}.npz", t=t, **arrays)
+
+
+def save_box_fields(cfg, number, name, fields):
+    for level, field in enumerate(fields, start=1):
+        save_field(cfg, number, f"{name}_{level}", field)
 
 
 def save_field(cfg, number, name, field):

@@ -11,6 +11,7 @@ from solver.operators import (
     compute_divergence,
     project_velocity,
 )
+from solver.stencil import Stencil
 
 
 class Fluid:
@@ -36,6 +37,9 @@ class Fluid:
         div_grad_hat = -sum(g * g for g in self.gradient_hat)
         no_gradient = div_grad_hat > -1e-14 / cfg.h**2
         self.inverse_div_grad_hat = (1 / div_grad_hat).masked_fill(no_gradient, 0)
+
+    def follow_eel(self, t, eel):
+        pass
 
     def advance_fluid(self):
         cfg = self.cfg
@@ -70,6 +74,18 @@ class Fluid:
         p = apply_inverse_fft(self.cfg, p_hat)
         self.u = add_force(self.cfg, self.u, f, p)
 
+    def build_stencil(self, x_c, r):
+        return Stencil(self.cfg, self, x_c, r)
+
+    def copy_state(self):
+        return {"u": [u_i.clone() for u_i in self.u]}
+
+    def restore_state(self, contents):
+        self.u = [field.to(u_i) for field, u_i in zip(contents["u"], self.u)]
+
+    def compute_top_speed(self):
+        return sum(u_i.abs() for u_i in self.u).max().item()
+
     def compute_velocity_gradient(self, i, axis):
         return compute_derivative(self.cfg, self.u[i], axis, ODD_IN_Z[i])
 
@@ -84,6 +100,15 @@ class Fluid:
             for i in range(3)
             for j in range(3)
         )
+
+    def find_box_slots(self):
+        return []
+
+    def compute_box_vorticity(self):
+        return []
+
+    def compute_box_q(self):
+        return []
 
     def compute_pressure(self):
         return apply_inverse_fft(self.cfg, self.p_hat)

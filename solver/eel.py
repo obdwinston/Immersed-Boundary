@@ -6,34 +6,34 @@ from solver.profiles import compute_curvature_amplitude, compute_half_thickness
 
 
 class Eel:
-    def __init__(self, cfg, device):
+    def __init__(self, cfg, device, dtype):
         self.cfg = cfg
-        self.k = torch.tensor([0, 0, 1], dtype=torch.float64, device=device)
-        n_sections = round(cfg.eel_length / cfg.h) + 1
-        self.s = cfg.eel_length / (n_sections - 1) * torch.arange(n_sections).to(self.k)
+        self.k = torch.tensor([0, 0, 1], dtype=dtype, device=device)
+        n_sections = round(cfg.eel_length / cfg.h_p) + 1
+        self.s = cfg.eel_length / (n_sections - 1) * torch.arange(n_sections).double()
         self.section, self.n, self.z = self.set_up_sections()
+        self.share = self.section.bincount().cpu().double() / len(self.section)
         self.steering = 0.0, 0.0, 0.0
-        self.on_midline = ((self.n == 0) & (self.z == 0)).flatten()
 
         heading = math.radians(cfg.heading)
-        self.heading = compute_direction(self.k.new_tensor(heading))
+        self.heading = compute_direction(self.s.new_tensor(heading))
         self.theta = heading - math.pi
-        self.x_c = 0 * self.k
-        head = self.k.new_tensor([cfg.head_x, cfg.head_y, cfg.nz // 2 * cfg.h])
+        self.x_c = self.s.new_zeros(3)
+        head = self.s.new_tensor([cfg.head_x, cfg.head_y, cfg.nz // 2 * cfg.h])
         self.x_c = head - self.compute_midline(0)[0]
 
     def set_up_sections(self):
         cfg, s = self.cfg, self.s[:, None, None] / self.cfg.eel_length
-        half_width = compute_half_thickness(s, cfg.width) + 1e-9 * cfg.h
-        half_height = compute_half_thickness(s, cfg.height) + 1e-9 * cfg.h
+        half_width = compute_half_thickness(s, cfg.width) + 1e-9 * cfg.h_p
+        half_height = compute_half_thickness(s, cfg.height) + 1e-9 * cfg.h_p
         n, z = self.compute_offsets(cfg.width), self.compute_offsets(cfg.height)
         inside = (n[:, None] / half_width) ** 2 + (z / half_height) ** 2 <= 1
         section, i, j = inside.nonzero(as_tuple=True)
-        return section, n[i, None], z[j, None]
+        return section.to(self.k.device), n[i, None].to(self.k), z[j, None].to(self.k)
 
     def compute_offsets(self, size):
-        reach = int(size / 2 / self.cfg.h) + 1
-        return self.cfg.h * torch.arange(-reach, reach + 1).to(self.k)
+        reach = int(size / 2 / self.cfg.h_p) + 1
+        return self.cfg.h_p * torch.arange(-reach, reach + 1).double()
 
     def compute_curvature(self, t):
         cfg, s = self.cfg, self.s / self.cfg.eel_length
@@ -53,16 +53,23 @@ class Eel:
         target = self.cfg.steer_gain * math.radians(beta)
         self.steering = t, self.compute_steering(t), target
 
-    def compute_shape(self, t):
+    def compute_sections(self, t):
         psi = self.integrate_from_head(compute_midpoints(self.compute_curvature(t)))
         m = self.integrate_from_head(compute_direction(compute_midpoints(psi)))
         across = compute_direction(psi + math.pi / 2)
-        r_d = m[self.section] + self.n * across[self.section] + self.z * self.k
-        return r_d - r_d.mean(0)
+        return torch.stack((m - self.share @ m, across))
+
+    def compute_shape(self, t):
+        return self.place_points(self.compute_sections(t)) + self.z * self.k
 
     def compute_shape_rate(self, t):
         eps = 0.25 * self.cfg.dt
-        return (self.compute_shape(t + eps) - self.compute_shape(t - eps)) / (2 * eps)
+        after, before = self.compute_sections(t + eps), self.compute_sections(t - eps)
+        return self.place_points((after - before) / (2 * eps))
+
+    def place_points(self, sections):
+        m, across = sections.to(self.k.dtype).to(self.k.device)
+        return m[self.section] + self.n * across[self.section]
 
     def integrate_from_head(self, f):
         ds = self.s[1] - self.s[0]
@@ -70,11 +77,17 @@ class Eel:
 
     def compute_rotation(self):
         c, s = math.cos(self.theta), math.sin(self.theta)
-        return self.k.new_tensor([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+        return self.s.new_tensor([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
     def compute_midline(self, t):
-        r_d = self.compute_shape(t)[self.on_midline]
-        return self.x_c + r_d @ self.compute_rotation().T
+        m, _ = self.compute_sections(t)
+        return self.x_c + m @ self.compute_rotation().T
+
+    def compute_extent(self, times):
+        x = torch.cat([self.compute_midline(t) for t in times])
+        width, height = self.cfg.width, self.cfg.height
+        half_size = x.new_tensor([width, width, height]) / 2
+        return x.amin(0) - half_size, x.amax(0) + half_size
 
 
 def compute_smooth_step(fraction):

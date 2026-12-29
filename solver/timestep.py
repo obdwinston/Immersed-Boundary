@@ -1,12 +1,11 @@
 import torch
 
-from solver.stencil import Stencil
-
 
 def advance_step(cfg, t, fluid, eel):
     fluid.advance_fluid()
 
-    R, k = eel.compute_rotation(), eel.k
+    k = eel.k
+    R = eel.compute_rotation().to(k.dtype).to(k.device)
     r = eel.compute_shape(t) @ R.T
 
     u_d = eel.compute_shape_rate(t) @ R.T
@@ -14,7 +13,7 @@ def advance_step(cfg, t, fluid, eel):
     omega_d = k * compute_cross(r, u_d).sum(0) / J
     u_d = u_d - compute_cross(omega_d, r)
 
-    stencil = Stencil(cfg, fluid, eel.x_c + r)
+    stencil = fluid.build_stencil(eel.x_c, r)
     u_p = stencil.interpolate_velocity()
 
     u_c = (1 - k) * (u_p - u_d).mean(0)
@@ -29,12 +28,12 @@ def advance_step(cfg, t, fluid, eel):
 
     fluid.apply_force(f)
 
-    eel.x_c = eel.x_c + cfg.dt * u_c
+    eel.x_c = eel.x_c + cfg.dt * u_c.cpu()
     eel.theta = eel.theta + cfg.dt * (k @ (omega_b - omega_d)).item()
 
     force = cfg.dV * f_p.sum(0)
     torque = cfg.dV * compute_cross(r, f_p).sum(0)
-    return force, torque
+    return force.cpu().double(), torque.cpu().double()
 
 
 def compute_cross(a, b):

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from solver.config import Config, read_config
 from solver.eel import Eel
 from solver.output import print_values
+from solver.placement import compute_reach, plan_boxes
 from solver.profiles import compute_curvature_amplitude, compute_half_thickness
 from solver.simulation import compute_frame_number
 
@@ -149,8 +150,9 @@ def compute_preview(cfg, off_course):
     if max(cfg.width, cfg.height) > cfg.eel_length:
         raise SystemExit("width and height must be at most eel_length for the preview")
     coarse = copy(cfg)
-    coarse.h = cfg.eel_length / PREVIEW_SECTIONS
-    eel = Eel(coarse, "cpu")
+    coarse.h_p = cfg.eel_length / PREVIEW_SECTIONS
+    eel = Eel(coarse, "cpu", torch.float64)
+    facts = compute_facts(cfg, eel)
     period = 1 / abs(cfg.freq)
     eel.steer_course(-period, off_course)
     kappa_0 = eel.compute_steering(0)
@@ -169,7 +171,7 @@ def compute_preview(cfg, off_course):
         "strongest": max(abs(cfg.curv_head), abs(cfg.curv_tail)) + abs(kappa_0),
         "half_width": round_values(compute_half_thickness(s, cfg.width)),
         "half_height": round_values(compute_half_thickness(s, cfg.height)),
-        "facts": compute_facts(cfg),
+        "facts": facts,
     }
 
 
@@ -177,16 +179,19 @@ def round_values(values):
     return (values * 1e5).round().div(1e5).tolist()
 
 
-def compute_facts(cfg):
-    fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
-    fields += cfg.save_pressure + 3 * cfg.save_velocity
+def compute_facts(cfg, eel):
+    box_fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
+    fields = box_fields + cfg.save_pressure + 3 * cfg.save_velocity
+    boxes = plan_boxes(cfg, *compute_reach(cfg, 0, eel)) if cfg.levels > 0 else []
+    numbers = fields * cfg.nx * cfg.ny * cfg.planes
+    numbers += box_fields * sum(math.prod(n) for _, n in boxes)
     frames = max(0, compute_frame_number(cfg, cfg.n_steps) + 1)
-    size = 4 * cfg.nx * cfg.ny * cfg.planes * fields * frames / 1e9
+    size = 4 * numbers * frames / 1e9
     return {
         "Reynolds number": f"{cfg.reynolds:,.0f}",
         "Steps per beat": f"{cfg.steps_per_beat:,}",
         "Steps in all": f"{cfg.n_steps:,}",
-        "Cells across the eel": f"{cfg.width / cfg.h:.0f}",
+        "Cells across the eel": f"{cfg.width / cfg.h_p:.0f}",
         "Disk space": f"{size:,.1f} GB",
     }
 

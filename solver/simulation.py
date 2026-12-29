@@ -16,6 +16,8 @@ from solver.output import (
     save_settings,
     set_up_output,
 )
+from solver.placement import find_turn_limit
+from solver.refined import RefinedFluid
 from solver.timestep import advance_step
 
 STILL_SPEED = 0.001
@@ -23,9 +25,13 @@ STILL_SPEED = 0.001
 
 @torch.inference_mode()
 def run_simulation(cfg, device, precision, restart=False):
-    fluid = Fluid(cfg, device, torch.float32 if precision == 32 else torch.float64)
-    eel = Eel(cfg, "cpu" if device == "mps" else device)
+    kind = RefinedFluid if cfg.levels > 0 else Fluid
+    dtype = torch.float32 if precision == 32 else torch.float64
+    fluid, eel = kind(cfg, device, dtype), Eel(cfg, device, dtype)
+    fluid.follow_eel(0, eel)
     print_summary(cfg, device, precision, eel)
+    if cfg.levels > 0 and not cfg.tethered:
+        warn_if_turns_are_limited(cfg, eel)
 
     if restart:
         state = read_checkpoint(cfg, fluid, eel)
@@ -36,8 +42,10 @@ def run_simulation(cfg, device, precision, restart=False):
 
     for step in range(state.step + 1, cfg.n_steps + 1):
         t = step * cfg.dt
+        fluid.follow_eel(t, eel)
+        x_before = eel.x_c
         force, torque = advance_step(cfg, t, fluid, eel)
-        stop_if_unstable(eel, force, torque)
+        stop_if_unstable(cfg, eel, x_before, force, torque)
         state.step = step
         state.thrust_sum -= (force @ eel.heading).item()
 
@@ -58,6 +66,15 @@ def run_simulation(cfg, device, precision, restart=False):
             save_checkpoint(cfg, state, fluid, eel)
 
     print_finish(cfg)
+
+
+def warn_if_turns_are_limited(cfg, eel):
+    limit, nx, ny = find_turn_limit(cfg, eel)
+    if limit < 90:
+        print_warning(
+            f"the run stops if the eel turns more than about {limit} degrees: "
+            f"a free turn needs at least nx = {nx} and ny = {ny}"
+        )
 
 
 def set_up_state(cfg, fluid, eel):
@@ -105,15 +122,16 @@ def finish_beat(cfg, state, eel):
     return speed, angle, thrust
 
 
-def stop_if_unstable(eel, force, torque):
+def stop_if_unstable(cfg, eel, x_before, force, torque):
     values = [*eel.x_c.tolist(), eel.theta, *force.tolist(), *torque.tolist()]
-    if not all(math.isfinite(value) for value in values):
+    is_finite = all(math.isfinite(value) for value in values)
+    if not is_finite or math.dist(eel.x_c, x_before) > cfg.eel_length:
         raise SystemExit("The run became unstable: reduce dt, or check rho and mu")
 
 
 def warn_if_nearly_unstable(cfg, fluid):
-    courant = sum(u_i.abs() for u_i in fluid.u).max().item() * cfg.dt / cfg.h
-    limit = 1.92 * (cfg.mu / cfg.rho * cfg.dt / cfg.h**2) ** 0.25
+    courant = fluid.compute_top_speed() * cfg.dt / cfg.h_p
+    limit = 1.92 * (cfg.mu / cfg.rho * cfg.dt / cfg.h_p**2) ** 0.25
     if courant > 0.8 * limit:
         print_warning(
             f"sum|u| dt/h = {courant:.2f} is near the stability limit "

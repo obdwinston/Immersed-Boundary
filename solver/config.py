@@ -1,6 +1,6 @@
 import math
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 
 KINDS = {
@@ -51,9 +51,14 @@ class Config:
     save_pressure: bool
     log_per_beat: int
 
+    levels: int = 0
+    refinement_ratio: int = 2
+
     def __post_init__(self):
         self.check_types()
         require(self.nx >= 8 and self.ny >= 8, "nx and ny must be at least 8")
+        require(0 <= self.levels <= 4, "levels must be from 0 to 4")
+        require(2 <= self.refinement_ratio <= 4, "refinement_ratio must be from 2 to 4")
         self.set_up_grid()
         self.check_values()
         self.set_up_schedule()
@@ -66,7 +71,8 @@ class Config:
         self.lz = self.nz * self.h
         self.planes = self.nz // 2 + 1 if self.symmetric else self.nz
         self.shape = self.planes, self.ny, self.nx
-        self.dV = self.h**2 if self.nz == 1 else self.h**3
+        self.h_p = self.h / self.refinement_ratio**self.levels
+        self.dV = self.h_p**2 if self.nz == 1 else self.h_p**3
 
     def set_up_schedule(self):
         self.steps_per_beat = round(1 / (abs(self.freq) * self.dt))
@@ -97,6 +103,12 @@ class Config:
         require(self.lx > 0, "lx must be positive")
         require(self.kernel in (4, 6), "kernel must be 4 or 6")
         require(self.rho > 0 and self.mu > 0, "rho and mu must be positive")
+        diffusion = self.mu / self.rho * self.dt / self.h_p**2
+        require(
+            self.levels == 0 or diffusion <= 1 / (4 if self.nz == 1 else 6),
+            f"mu/rho*dt/h^2 = {diffusion:.2f} on the smallest cells must be at most "
+            "1/6 in 3D or 1/4 in 2D: reduce dt, levels or refinement_ratio",
+        )
         require(self.freq != 0, "freq must not be zero")
         require(
             0 < self.dt * abs(self.freq) <= 0.5,
@@ -108,6 +120,7 @@ class Config:
             "eel_length must be positive, and shorter than the box",
         )
         require(self.width >= 0, "width must not be negative")
+        require(self.nz > 1 or self.height == 0, "a 2D run needs height = 0")
         require(0 <= self.height < lz, "height must be in [0, lz), lz = nz*lx/nx")
         require(
             self.nz == 1 or self.height + self.kernel * h < lz,
@@ -141,7 +154,8 @@ def read_config(path):
     for name, value in groups.items():
         given.update(value if isinstance(value, dict) else {name: value})
     names = {field.name for field in fields(Config)}
-    unknown, missing = given.keys() - names, names - given.keys()
+    needed = {field.name for field in fields(Config) if field.default is MISSING}
+    unknown, missing = given.keys() - names, needed - given.keys()
     require(not unknown, join_names(unknown, "is not a setting"))
     require(not missing, join_names(missing, "is missing"))
     return Config(**given)

@@ -1,5 +1,6 @@
 import numpy as np
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from results import FINEST_LAYERS
 from skimage.measure import marching_cubes
 
 from solver.profiles import compute_half_thickness
@@ -7,7 +8,6 @@ from solver.profiles import compute_half_thickness
 LIGHT = np.array([-0.35, -0.55, 0.75])
 EEL_GREY = 0.42
 VORTEX_OPACITY = 0.6
-FINEST_LAYERS = 64
 
 
 def draw_surfaces(results, i, corner, level, colours):
@@ -28,15 +28,16 @@ def draw_surfaces(results, i, corner, level, colours):
 
 
 def compute_vortex_surface(results, i, corner, level):
-    cfg, h = results.cfg, results.h
+    cfg, h = results.cfg, results.h_v
     shift = np.floor(corner / h).astype(int)
-    q = compute_whole_volume(results.q[i], shift, cfg.symmetric)
+    q = compute_whole_volume(results.compute_volume("q", i), shift, cfg.symmetric)
     q = np.pad(q, ((0, 1), (0, 1), (0, 0)), mode="wrap")
-    step = max(1, cfg.nz // FINEST_LAYERS)
+    step = max(1, results.nz_v // FINEST_LAYERS)
     if q[::step, ::step, ::step].max() <= level:
         return np.empty((0, 3, 3)), np.empty(0)
     points, faces, _, _ = marching_cubes(q, level, step_size=step)
-    vorticity = compute_whole_volume(results.vorticity[i], shift, cfg.symmetric)
+    vorticity = results.compute_volume("vorticity", i)
+    vorticity = compute_whole_volume(vorticity, shift, cfg.symmetric)
     x, y, z = (np.rint(points).astype(int) % vorticity.shape).T
     offset = np.append(shift * h - corner, 0)
     return (points * h + offset)[faces], vorticity[x, y, z][faces].mean(axis=1)

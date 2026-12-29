@@ -24,6 +24,12 @@ caffeinate -i .venv/bin/python main.py
 | [`solver/simulation.py`](solver/simulation.py) | Main loop                                                      |
 | [`solver/timestep.py`](solver/timestep.py)     | One time step, in the order of the algorithm below             |
 | [`solver/fluid.py`](solver/fluid.py)           | Advection, viscosity and pressure of the fluid                 |
+| [`solver/refined.py`](solver/refined.py)       | Fluid on nested boxes of smaller cells around the eel          |
+| [`solver/placement.py`](solver/placement.py)   | Size and position of the boxes                                 |
+| [`solver/box.py`](solver/box.py)               | One box of cells                                               |
+| [`solver/transfer.py`](solver/transfer.py)     | Exchange between two boxes                                     |
+| [`solver/staggered.py`](solver/staggered.py)   | Grid operations on one box                                     |
+| [`solver/poisson.py`](solver/poisson.py)       | Pressure solve on one box                                      |
 | [`solver/operators.py`](solver/operators.py)   | Grid operations, each merged into one pass on a GPU            |
 | [`solver/fft.py`](solver/fft.py)               | Fourier transforms                                             |
 | [`solver/eel.py`](solver/eel.py)               | Shape, deformation and steering of the eel                     |

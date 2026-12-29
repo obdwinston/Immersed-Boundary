@@ -11,7 +11,7 @@ def save_checkpoint(cfg, state, fluid, eel):
     contents = {
         "settings": asdict(cfg),
         "state": vars(state),
-        "u": [u_i.clone() for u_i in fluid.u],
+        **fluid.copy_state(),
         "x_c": eel.x_c,
         "theta": eel.theta,
         "steering": eel.steering,
@@ -26,16 +26,17 @@ def read_checkpoint(cfg, fluid, eel):
         raise SystemExit(f"Cannot restart: there is no {path}")
     contents = torch.load(path, map_location="cpu")
     now = asdict(cfg)
+    saved = {"levels": 0, "refinement_ratio": 2, **contents["settings"]}
     changed = [
         name
-        for name, value in contents["settings"].items()
+        for name, value in saved.items()
         if name not in MAY_CHANGE and value != now[name]
     ]
     if changed:
         raise SystemExit(
             f"Cannot restart: these settings differ from {path}: {', '.join(changed)}"
         )
-    fluid.u = [field.to(u_i) for field, u_i in zip(contents["u"], fluid.u)]
+    fluid.restore_state(contents)
     eel.x_c, eel.theta = contents["x_c"].to(eel.x_c), contents["theta"]
     eel.steering = contents.get("steering", eel.steering)
     return SimpleNamespace(**contents["state"])
