@@ -124,7 +124,7 @@
 <script>
 const SLIDERS = {
   width: [0, 0.12, 0.002], height: [0, 0.12, 0.002], eel_length: [0.1, 0.9, 0.01],
-  head_x: [0, 1, 0.01], head_y: [0, 1, 0.01], heading: [0, 360, 5],
+  margin: [0, 0.2, 0.005], head_x: [0, 1, 0.01], head_y: [0, 1, 0.01], heading: [0, 360, 5],
   curv_head: [0, 30, 0.5], curv_tail: [0, 30, 0.5], waves: [0, 3, 0.05],
   freq: [0.25, 3, 0.05], phase0: [0, 360, 5], ramp_beats: [0, 5, 0.25],
   steer_gain: [0, 10, 0.5], off_course: [-45, 45, 1], point: [0, 1, 0.01],
@@ -152,7 +152,7 @@ function fillSlider(slider) {
 
 const SYMBOLS = {
   nx: "n_x", ny: "n_y", nz: "n_z", lx: "l_x",
-  ratio: "r", rho: "\\rho", mu: "\\mu", eel_length: "\\ell",
+  ratio: "r", margin: "d/\\ell", rho: "\\rho", mu: "\\mu", eel_length: "\\ell",
   curv_head: "A(0)", curv_tail: "A(\\ell)", waves: "k", freq: "f", phase0: "\\phi_0",
   ramp_beats: "T_\\mathrm{ramp}", steer_gain: "K", dt: "\\Delta t", off_course: "\\beta", point: "s/\\ell",
 };

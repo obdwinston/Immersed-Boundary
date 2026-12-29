@@ -53,12 +53,16 @@ class Config:
 
     levels: int = 0
     ratio: int = 2
+    margin: float = 0.04
+    gap: int = 4
 
     def __post_init__(self):
         self.check_types()
         require(self.nx >= 8 and self.ny >= 8, "nx and ny must be at least 8")
         require(0 <= self.levels <= 4, "levels must be from 0 to 4")
         require(2 <= self.ratio <= 4, "ratio must be from 2 to 4")
+        require(0 <= self.margin <= 1, "margin must be from 0 to 1")
+        require(self.gap >= 3, "gap must be at least 3")
         self.set_up_grid()
         self.check_values()
         self.set_up_schedule()

@@ -6,9 +6,7 @@ from solver.box import GHOSTS
 from solver.config import require
 from solver.eel import compute_direction
 
-MARGIN = 0.025
 MARGIN_CELLS = 8
-GAP_CELLS = 3
 SAMPLES = 16
 
 
@@ -60,7 +58,7 @@ def check_domain(cfg, size, has_turned):
         fits,
         f"the boxes around the eel need at least nx = {nx}, ny = {ny}"
         + (f", nz = {nz}" if cfg.nz > 1 else "")
-        + " cells of the same size: enlarge the domain or reduce levels",
+        + " cells of the same size: enlarge the domain, or reduce levels, margin or gap",
     )
 
 
@@ -78,18 +76,17 @@ def count_needed_cells(cfg, length):
 
 
 def count_gap_cells(cfg):
-    return GAP_CELLS + (cfg.ratio + 1) // 2
+    return cfg.gap + (cfg.ratio + 1) // 2
 
 
 def compute_margin(cfg):
-    return max(MARGIN * cfg.eel_length, MARGIN_CELLS * cfg.h_p)
+    return max(cfg.margin * cfg.eel_length, MARGIN_CELLS * cfg.h_p)
 
 
 def compute_level_margin(cfg, level):
     ratio, margin = cfg.ratio, compute_margin(cfg)
     for outer in reversed(range(level, cfg.levels)):
-        gap = (GAP_CELLS + 1.5 + ratio / 2) * cfg.h / ratio**outer
-        margin += max(margin, gap)
+        margin += (cfg.gap + 1.5 + ratio / 2) * cfg.h / ratio**outer
     return margin
 
 
