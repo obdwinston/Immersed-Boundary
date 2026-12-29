@@ -29,7 +29,8 @@
   h1 { margin: 0; font-size: 22px; font-weight: 700; }
   h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; text-transform: capitalize; }
   #message { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--soft); text-align: right; }
-  #reset { background: none; color: var(--soft); padding-inline: 8px; }
+  #theme, #reset { background: none; color: var(--soft); padding-inline: 8px; }
+  #theme { margin-left: -12px; }
   .card:has(> #changes) { margin-top: 16px; }
   .card:has(> #changes:empty) { display: none; }
   #changes { margin: 0; font: 13px/1.8 var(--mono); white-space: pre-wrap; user-select: all; }
@@ -100,7 +101,7 @@
   @media (min-width: 760px) and (min-height: 800px) { header { position: sticky; top: 0; z-index: 1; } }
 </style>
 <header>
-  <div class="bar"><h1>Eel Settings</h1><span id="message" role="status"></span><button id="reset">Reset</button><button id="save" disabled>Save</button></div>
+  <div class="bar"><h1>Eel Settings</h1><button id="theme" title="Light or dark" aria-label="Light or dark">◐</button><span id="message" role="status"></span><button id="reset">Reset</button><button id="save" disabled>Save</button></div>
   <div class="card">
     <canvas id="top" role="img" aria-label="Animated top view of the eel"></canvas>
     <div class="key">
@@ -134,6 +135,8 @@ const SECONDS_PER_TIME_UNIT = 1.5;
 const find = id => document.getElementById(id);
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const values = {};
+const theme = document.documentElement.style;
+theme.colorScheme = document.cookie.match(/theme=(\w+)/)?.[1] ?? "";
 let groups = {}, saved = {}, preview = null, valid = false, busy = false, waiting = false;
 let phase = 0, last = 0, drawn = -1, sections = 0;
 
@@ -473,6 +476,12 @@ find("save").onclick = async () => {
   }
 };
 find("reset").onclick = () => showSettings(saved);
+find("theme").onclick = () => {
+  const dark = theme.colorScheme ? theme.colorScheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  theme.colorScheme = dark ? "light" : "dark";
+  document.cookie = `theme=${theme.colorScheme}; max-age=31536000; samesite=strict`;
+  drawn = -1;
+};
 onresize = () => { if (preview) { drawn = -1; drawSide(); } };
 document.querySelector("form").onsubmit = event => event.preventDefault();
 
