@@ -16,7 +16,7 @@ from solver.output import (
     save_settings,
     set_up_output,
 )
-from solver.placement import find_turn_limit
+from solver.placement import describe_free_turn, find_turn_limit
 from solver.refined import RefinedFluid
 from solver.timestep import advance_step
 
@@ -69,11 +69,11 @@ def run_simulation(cfg, device, precision, restart=False):
 
 
 def warn_if_turns_are_limited(cfg, eel):
-    limit, nx, ny = find_turn_limit(cfg, eel)
+    limit = find_turn_limit(cfg, eel)
     if limit < 90:
         print_warning(
             f"the run stops if the eel turns more than about {limit} degrees: "
-            f"a free turn needs at least nx = {nx} and ny = {ny}"
+            + describe_free_turn(cfg)
         )
 
 

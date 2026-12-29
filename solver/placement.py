@@ -25,7 +25,7 @@ def list_times(cfg, t):
 
 def plan_boxes(cfg, low, high, old=()):
     size = [b - a for a, b in zip(low, high)]
-    check_domain(cfg, size)
+    check_domain(cfg, size, has_turned=bool(old))
     ratio = cfg.refinement_ratio
     room = [n // 2 - GHOSTS for n in (cfg.nz, cfg.ny, cfg.nx)]
     places = []
@@ -48,14 +48,25 @@ def plan_boxes(cfg, low, high, old=()):
     return places
 
 
-def check_domain(cfg, size):
+def check_domain(cfg, size, has_turned):
     nz, ny, nx = (count_needed_cells(cfg, length) for length in size)
+    fits = cfg.nx >= nx and cfg.ny >= ny and (cfg.nz == 1 or cfg.nz >= nz)
+    if has_turned and not fits:
+        raise SystemExit(
+            "The eel turned too far for its boxes to fit in the domain: "
+            + describe_free_turn(cfg)
+        )
     require(
-        cfg.nx >= nx and cfg.ny >= ny and (cfg.nz == 1 or cfg.nz >= nz),
+        fits,
         f"the boxes around the eel need at least nx = {nx}, ny = {ny}"
         + (f", nz = {nz}" if cfg.nz > 1 else "")
         + ": enlarge the domain or reduce levels",
     )
+
+
+def describe_free_turn(cfg):
+    n = count_needed_cells(cfg, cfg.eel_length + cfg.width)
+    return f"a free turn needs at least {n} cells of the same size along x and y"
 
 
 def count_needed_cells(cfg, length):
@@ -84,7 +95,7 @@ def compute_level_margin(cfg, level):
 
 def find_turn_limit(cfg, eel):
     x = torch.cat([eel.compute_midline(t) for t in list_times(cfg, 0)])
-    limit, most = 90, [0, 0]
+    limit = 90
     for degrees in range(90, -1, -5):
         for side in (-1, 1):
             angle = x.new_tensor(side * math.radians(degrees))
@@ -96,7 +107,6 @@ def find_turn_limit(cfg, eel):
                 count_needed_cells(cfg, (a.max() - a.min()).item() + cfg.width)
                 for a in across
             ]
-            most = list(map(max, most, needed))
             if needed[0] > cfg.nx or needed[1] > cfg.ny:
                 limit = degrees - 5
-    return limit, *most
+    return limit
