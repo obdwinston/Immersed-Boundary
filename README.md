@@ -90,10 +90,7 @@ For additional details, see [Mesh Refinement](docs/refinement.png), [Deformation
 
 ## References
 
-\[1\] Peskin (2002). _The Immersed Boundary Method_.
-
-\[2\] Shirgaonkar et al. (2009). _A New Mathematical Formulation and Fast Algorithm for Fully Resolved Simulation of Self-Propulsion_.
-
-\[3\] Kern and Koumoutsakos (2006). _Simulations of Optimized Anguilliform Swimming_.
-
-\[4\] Bao et al. (2016). _A Gaussian-Like Immersed-Boundary Kernel with Three Continuous Derivatives and Improved Translational Invariance_.
+[1] Peskin (2002). _The Immersed Boundary Method_.  
+[2] Shirgaonkar et al. (2009). _A New Mathematical Formulation and Fast Algorithm for Fully Resolved Simulation of Self-Propulsion_.  
+[3] Kern and Koumoutsakos (2006). _Simulations of Optimized Anguilliform Swimming_.  
+[4] Bao et al. (2016). _A Gaussian-Like Immersed-Boundary Kernel with Three Continuous Derivatives and Improved Translational Invariance_.  
