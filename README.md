@@ -3,7 +3,7 @@
 ## Setup
 
 ```bash
-brew install ffmpeg
+brew install ffmpeg python
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
@@ -24,12 +24,12 @@ caffeinate -i .venv/bin/python main.py
 | [`solver/simulation.py`](solver/simulation.py) | Main loop                                                      |
 | [`solver/timestep.py`](solver/timestep.py)     | One time step, in the order of the algorithm below             |
 | [`solver/fluid.py`](solver/fluid.py)           | Advection, viscosity and pressure of the fluid                 |
-| [`solver/refined.py`](solver/refined.py)       | Fluid on nested boxes of smaller cells around the eel          |
+| [`solver/refined.py`](solver/refined.py)       | Fluid on the base grid and the refined boxes around the eel    |
 | [`solver/placement.py`](solver/placement.py)   | Size and position of the boxes                                 |
-| [`solver/box.py`](solver/box.py)               | One box of cells                                               |
-| [`solver/transfer.py`](solver/transfer.py)     | Exchange between two boxes                                     |
-| [`solver/staggered.py`](solver/staggered.py)   | Grid operations on one box                                     |
-| [`solver/poisson.py`](solver/poisson.py)       | Pressure solve on one box                                      |
+| [`solver/box.py`](solver/box.py)               | One grid, either the base grid or a box                        |
+| [`solver/transfer.py`](solver/transfer.py)     | Exchange between two neighbouring grids                        |
+| [`solver/staggered.py`](solver/staggered.py)   | Operations on one grid                                         |
+| [`solver/poisson.py`](solver/poisson.py)       | Pressure solve on one grid                                     |
 | [`solver/operators.py`](solver/operators.py)   | Grid operations, each merged into one pass on a GPU            |
 | [`solver/fft.py`](solver/fft.py)               | Fourier transforms                                             |
 | [`solver/eel.py`](solver/eel.py)               | Shape, deformation and steering of the eel                     |
@@ -55,43 +55,45 @@ For additional details, see [Mesh Refinement](docs/refinement.png), [Deformation
 
 ![Wake](docs/wake.gif)
 
-| Setting                   | Current                              | Kern et al. (2006)                                |
-| ------------------------- | ------------------------------------ | ------------------------------------------------- |
-| Eel length                | 1                                    | 1                                                 |
-| Tail-beat frequency       | 1                                    | 1                                                 |
-| Fluid and body density    | 1                                    | 1                                                 |
-| Dynamic viscosity         | 0.00014                              | 0.00014                                           |
-| Nominal Reynolds number   | 7,143                                | 7,143                                             |
-| Time step                 | 0.0005                               | 0.0005                                            |
-| Ramp                      | 1 beat                               | 1 beat                                            |
-| Duration                  | 8 beats                              | 12 beats                                          |
-| Speed in the coefficients | 0.40                                 | 0.40                                              |
-| Method                    | Immersed boundary, finite difference | Body fitted, finite volume (STAR-CD)              |
-| Grid                      | Fixed and uniform                    | Moves and deforms with the body                   |
-| Number of cells           | 1,024,000,000 (1600 × 800 × 800)     | 301,000 (157 × 47 × 41)                           |
-| Cells along the body      | 200                                  | 60                                                |
-| Cell size at the surface  | 0.005                                | 0.0018 at the head, 0.0029 at the tail            |
-| Domain                    | Box, 8 × 4 × 4                       | Cylinder with a rounded front, length 8, radius 2 |
-| Outer boundary            | Periodic                             | Constant pressure                                 |
+![Grid](docs/grid.png)
+
+| Setting                   | Current                                      | Kern and Koumoutsakos (2006)                      |
+| ------------------------- | -------------------------------------------- | ------------------------------------------------- |
+| Eel length                | 1                                            | 1                                                 |
+| Tail-beat frequency       | 1                                            | 1                                                 |
+| Fluid and body density    | 1                                            | 1                                                 |
+| Dynamic viscosity         | 0.00014                                      | 0.00014                                           |
+| Nominal Reynolds number   | 7,143                                        | 7,143                                             |
+| Time step                 | 0.0005                                       | 0.0005                                            |
+| Ramp                      | 1 beat                                       | 1 beat                                            |
+| Duration                  | 12 beats                                     | 12 beats                                          |
+| Speed in the coefficients | 0.40                                         | 0.40                                              |
+| Method                    | Immersed boundary, finite difference         | Body fitted, finite volume (STAR-CD)              |
+| Grid                      | Refined around the body and moves with it    | Moves and deforms with the body                   |
+| Number of cells           | 24,500,000 (12,300,000 solved with symmetry) | 301,000 (157 × 47 × 41)                           |
+| Cells along the body      | 560                                          | 60                                                |
+| Cell size at the surface  | 0.0018                                       | 0.0018 at the head, 0.0029 at the tail            |
+| Domain                    | Cuboid, 8 × 4 × 4                            | Cylinder with a rounded front, length 8, radius 2 |
+| Outer boundary            | Periodic                                     | Constant pressure                                 |
 
 ![Motion and forces](docs/verification.png)
 
-| Quantity                               | Current | Kern et al. (2006)       | Difference |
-| -------------------------------------- | ------- | ------------------------ | ---------- |
-| Forward speed, average                 | 0.351   | 0.397                    | −12%       |
-| Sideways speed, half range             | 0.028   | 0.034                    | −19%       |
-| Tail swing, half range                 | 0.148   | 0.150 (at final speed)   | −1%        |
-| Forward force coefficient, half range  | 0.040   | 0.038                    | +7%        |
-| Sideways force coefficient, half range | 0.045   | 0.057                    | −21%       |
-| Turning moment coefficient, half range | 0.031   | 0.034                    | −8%        |
-| Power, average                         | 0.00182 | 0.00157 (at final speed) | +16%       |
+| Quantity                               | Current | Kern and Koumoutsakos (2006) | Difference |
+| -------------------------------------- | ------- | ---------------------------- | ---------- |
+| Forward speed, average                 | 0.379   | 0.403                        | −6%        |
+| Sideways speed, half range             | 0.031   | 0.034                        | −9%        |
+| Tail swing, half range                 | 0.149   | 0.150 (at final speed)       | −1%        |
+| Forward force coefficient, half range  | 0.037   | 0.038                        | −2%        |
+| Sideways force coefficient, half range | 0.052   | 0.056                        | −9%        |
+| Turning moment coefficient, half range | 0.032   | 0.034                        | −4%        |
+| Power, average                         | 0.00167 | 0.00157 (at final speed)     | +7%        |
 
 ## References
 
-\[1\] C. S. Peskin, "The immersed boundary method," _Acta Numerica_, vol. 11, pp. 479–517, 2002.
+\[1\] Peskin (2002). _The Immersed Boundary Method_.
 
-\[2\] A. A. Shirgaonkar, M. A. MacIver, and N. A. Patankar, "A new mathematical formulation and fast algorithm for fully resolved simulation of self-propulsion," _Journal of Computational Physics_, vol. 228, no. 7, pp. 2366–2390, 2009.
+\[2\] Shirgaonkar et al. (2009). _A New Mathematical Formulation and Fast Algorithm for Fully Resolved Simulation of Self-Propulsion_.
 
-\[3\] S. Kern and P. Koumoutsakos, "Simulations of optimized anguilliform swimming," _Journal of Experimental Biology_, vol. 209, no. 24, pp. 4841–4857, 2006.
+\[3\] Kern and Koumoutsakos (2006). _Simulations of Optimized Anguilliform Swimming_.
 
-\[4\] Y. Bao, J. Kaye, and C. S. Peskin, "A Gaussian-like immersed-boundary kernel with three continuous derivatives and improved translational invariance," _Journal of Computational Physics_, vol. 316, pp. 139–144, 2016.
+\[4\] Bao et al. (2016). _A Gaussian-Like Immersed-Boundary Kernel with Three Continuous Derivatives and Improved Translational Invariance_.
