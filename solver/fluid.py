@@ -110,5 +110,11 @@ class Fluid:
     def compute_box_q(self):
         return []
 
+    def compute_box_velocity(self, i):
+        return []
+
+    def compute_box_pressure(self):
+        return []
+
     def compute_pressure(self):
         return apply_inverse_fft(self.cfg, self.p_hat)

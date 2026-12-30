@@ -54,9 +54,11 @@ def save_frame(cfg, number, t, fluid, eel, force, torque):
         save_box_fields(cfg, number, "q", fluid.compute_box_q())
     if cfg.save_pressure:
         save_field(cfg, number, "pressure", fluid.compute_pressure())
+        save_box_fields(cfg, number, "pressure", fluid.compute_box_pressure())
     if cfg.save_velocity:
-        for name, u_i in zip("uvw", fluid.u):
+        for i, (name, u_i) in enumerate(zip("uvw", fluid.u)):
             save_field(cfg, number, name, u_i)
+            save_box_fields(cfg, number, name, fluid.compute_box_velocity(i))
 
     vectors = {
         "midline": eel.compute_midline(t),

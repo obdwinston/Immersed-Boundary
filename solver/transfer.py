@@ -124,3 +124,4 @@ def copy_overlap(old, new):
             source.append(slice(low - old.first[dim] + g, high - old.first[dim] + g))
             target.append(slice(low - new.first[dim] + g, high - new.first[dim] + g))
         b[tuple(target)] = a[tuple(source)]
+        new.fill_top(b, i == 2)

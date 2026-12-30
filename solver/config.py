@@ -1,5 +1,6 @@
 import math
 import tomllib
+from copy import copy
 from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import torch
 
 from solver.eel import Eel
 
+MOST_SECTIONS = 512
 KINDS = {
     int: "a whole number",
     float: "a number",
@@ -88,7 +90,9 @@ class Config:
         self.dV = self.h_p**2 if self.nz == 1 else self.h_p**3
 
     def set_up_time_step(self):
-        speed = Eel(self, "cpu", torch.float64).compute_top_speed()
+        body = copy(self)
+        body.h_p = max(self.h_p, self.eel_length / MOST_SECTIONS)
+        speed = Eel(body, "cpu", torch.float64).compute_top_speed()
         steps_per_time = speed / (self.cfl * self.h_p)
         if self.levels > 0:
             viscous = (8 if self.nz == 1 else 12) * self.mu / self.rho / self.h_p**2

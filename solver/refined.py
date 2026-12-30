@@ -10,6 +10,7 @@ from solver.staggered import (
     compute_divergence,
     compute_node_q,
     compute_node_vorticity,
+    find_inner_nodes,
     subtract_ghosts,
     subtract_gradient,
 )
@@ -35,7 +36,7 @@ class RefinedFluid(Fluid):
         )
         self.boxes = [base]
         self.solvers = [PeriodicPoisson(base)]
-        self.phi = base.phi
+        self.phi = [base.phi]
         self.transfers = []
 
     def follow_eel(self, t, eel):
@@ -52,6 +53,7 @@ class RefinedFluid(Fluid):
             self.transfers[-1].fill_everything()
             if old:
                 copy_overlap(old[level], self.boxes[-1])
+        self.phi = self.phi[:1] + [box.phi for box in self.boxes[1:]]
         self.fill_ghosts()
 
     def add_box(self, first, n):
@@ -113,7 +115,7 @@ class RefinedFluid(Fluid):
         self.fill_periodic_ghosts()
 
     def project_velocity(self, cycles=CYCLES):
-        phi = 0
+        phi = [0] * len(self.boxes)
         for _ in range(cycles):
             for level, (box, solver) in enumerate(zip(self.boxes, self.solvers)):
                 rhs = box.find_interior(compute_divergence(box.u, box.h))
@@ -127,7 +129,7 @@ class RefinedFluid(Fluid):
                 else:
                     box.fill_periodic(box.phi)
                 box.u = subtract_gradient(box.u, box.phi, box.h)
-            phi = phi + self.boxes[0].phi
+                phi[level] = phi[level] + box.phi
             self.restrict_velocity()
         return phi
 
@@ -136,7 +138,7 @@ class RefinedFluid(Fluid):
         scale = self.cfg.dt / self.cfg.rho
         box.u = [u_i + scale * f_i for u_i, f_i in zip(box.u, f)]
         self.restrict_velocity()
-        self.phi = self.phi + self.project_velocity()
+        self.phi = [a + b for a, b in zip(self.phi, self.project_velocity())]
         self.fill_ghosts()
 
     @property
@@ -144,7 +146,7 @@ class RefinedFluid(Fluid):
         return [self.average_to_nodes(u_i, i) for i, u_i in enumerate(self.boxes[0].u)]
 
     def compute_pressure(self):
-        return self.cfg.rho / self.cfg.dt * self.average_to_nodes(self.phi)
+        return self.cfg.rho / self.cfg.dt * self.average_to_nodes(self.phi[0])
 
     def average_to_nodes(self, a, face_axis=None):
         ghosts = self.boxes[0].ghosts
@@ -160,8 +162,20 @@ class RefinedFluid(Fluid):
     def compute_box_q(self):
         return [compute_node_q(box) for box in self.boxes[1:]]
 
+    def compute_box_velocity(self, i):
+        return [average_box(box, box.u[i], i) for box in self.boxes[1:]]
+
+    def compute_box_pressure(self):
+        scale = self.cfg.rho / self.cfg.dt
+        pairs = zip(self.boxes[1:], self.phi[1:])
+        return [scale * average_box(box, phi) for box, phi in pairs]
+
     def compute_top_speed(self):
         return max(
             sum(box.find_interior(u_i).abs() for u_i in box.u).max().item()
             for box in self.boxes
         )
+
+
+def average_box(box, a, face_axis=None):
+    return find_inner_nodes(box, average_neighbours(a, box.ghosts, face_axis))

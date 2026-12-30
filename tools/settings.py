@@ -180,13 +180,12 @@ def round_values(values):
 
 
 def compute_facts(cfg, eel):
-    box_fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
-    fields = box_fields + cfg.save_pressure + 3 * cfg.save_velocity
+    fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
+    fields += cfg.save_pressure + 3 * cfg.save_velocity
     boxes = plan_boxes(cfg, *compute_reach(cfg, 0, eel)) if cfg.levels > 0 else []
-    numbers = fields * cfg.nx * cfg.ny * cfg.planes
-    numbers += box_fields * sum(math.prod(n) for _, n in boxes)
+    cells = cfg.nx * cfg.ny * cfg.planes + sum(math.prod(n) for _, n in boxes)
     frames = max(0, compute_frame_number(cfg, cfg.n_steps) + 1)
-    size = 4 * numbers * frames / 1e9
+    size = 4 * fields * cells * frames / 1e9
     return {
         "Reynolds number": f"{cfg.reynolds:,.0f}",
         "Steps per beat": f"{cfg.steps_per_beat:,}",

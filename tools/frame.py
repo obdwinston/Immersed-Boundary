@@ -211,10 +211,10 @@ class Frame:
     def draw_title(self, i):
         cfg = self.results.cfg
         beats = self.results.t[i] * abs(cfg.freq)
-        moved = np.hypot(*(self.results.x_c[i] - self.results.start))
+        distance = self.results.distance[i] / cfg.eel_length
         self.title.set_text(
             f"Tail Beats: {beats:4.1f}     "
-            f"Distance Travelled: {moved / cfg.eel_length:5.2f} body lengths"
+            f"Distance Travelled: {distance:5.2f} body lengths"
         )
 
     def draw_vortices(self, i, corner):

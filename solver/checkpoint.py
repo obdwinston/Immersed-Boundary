@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import torch
 
-MAY_CHANGE = ("cfl", "n_beats", "checkpoint_every", "out_dir", "log_per_beat")
+MAY_CHANGE = ("n_beats", "checkpoint_every", "out_dir", "log_per_beat")
 
 
 def save_checkpoint(cfg, state, fluid, eel):

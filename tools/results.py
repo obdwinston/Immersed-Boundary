@@ -16,7 +16,6 @@ class Results:
         self.h = cfg.lx / cfg.nx
         self.h_p = self.h / cfg.ratio**cfg.levels
         self.box = np.array([cfg.nx, cfg.ny, cfg.nz]) * self.h
-        self.start = read_start(paths.beats)
 
         self.frames = paths.frames
         self.numbers = sorted(path.stem[4:] for path in self.frames.glob("eel_*.npz"))
@@ -27,6 +26,7 @@ class Results:
         self.midline = np.array([frame["midline"][:, :2] for frame in eel])
         self.x_c = np.array([frame["x_c"][:2] for frame in eel])
         self.boxes = [frame["boxes"] if cfg.levels else [] for frame in eel]
+        self.distance = self.compute_distance(paths.beats)
 
         self.field = field
         self.volumes = {}
@@ -42,6 +42,12 @@ class Results:
 
     def __len__(self):
         return len(self.numbers)
+
+    def compute_distance(self, path):
+        beats = np.loadtxt(path, delimiter=",", skiprows=1, ndmin=2)
+        before = beats[beats[:, 0] <= self.t[0] * abs(self.cfg.freq), 1:3]
+        steps = np.diff(np.concatenate((before, self.x_c)), axis=0)
+        return np.cumsum(np.hypot(*steps.T))[len(before) - 1 :]
 
     def count_cells(self):
         cfg = self.cfg
@@ -140,11 +146,6 @@ def insert_box(field, part, first):
         for start, count, size in zip(first, part.shape, field.shape)
     ]
     field[np.ix_(*slots)] = part
-
-
-def read_start(path):
-    beats = np.loadtxt(path, delimiter=",", skiprows=1, ndmin=2)
-    return beats[0, 1:3]
 
 
 def smooth_field(field):
