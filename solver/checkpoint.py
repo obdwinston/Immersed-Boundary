@@ -3,13 +3,13 @@ from types import SimpleNamespace
 
 import torch
 
-MAY_CHANGE = ("n_beats", "checkpoint_every", "out_dir", "log_per_beat")
+MAY_CHANGE = ("cfl", "n_beats", "checkpoint_every", "out_dir", "log_per_beat")
 
 
 def save_checkpoint(cfg, state, fluid, eel):
     unfinished = cfg.paths.checkpoint.with_suffix(".unfinished")
     contents = {
-        "settings": asdict(cfg),
+        "settings": {**asdict(cfg), "dt": cfg.dt},
         "state": vars(state),
         **fluid.copy_state(),
         "x_c": eel.x_c,
@@ -25,7 +25,7 @@ def read_checkpoint(cfg, fluid, eel):
     if not path.exists():
         raise SystemExit(f"Cannot restart: there is no {path}")
     contents = torch.load(path, map_location="cpu")
-    now = asdict(cfg)
+    now = {**asdict(cfg), "dt": cfg.dt}
     saved = {"levels": 0, "ratio": 2, "scheme": "central", **contents["settings"]}
     changed = [
         name

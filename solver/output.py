@@ -21,6 +21,7 @@ def print_summary(cfg, device, precision, eel):
             "precision": precision,
             "reynolds": round(cfg.reynolds),
             "body_points": len(eel.section),
+            "dt": f"{cfg.dt:.4g}",
             "n_steps": cfg.n_steps,
         }
     )

@@ -34,7 +34,7 @@ ramp_beats = 1.0         # duration of the ramp [beats]
 steer_gain = 3.0         # steering strength, 0 for no steering [1/L]
 
 [run]
-dt = 0.00025             # time step [T]
+cfl = 0.3                # fraction of the smallest cell that the body crosses in one step at its fastest, sets the time step [-]
 n_beats = 10.0           # length of run [beats]
 checkpoint_every = 0.25  # interval between checkpoints, 0 for none [beats]
 

@@ -126,14 +126,18 @@ def stop_if_unstable(cfg, eel, x_before, force, torque):
     values = [*eel.x_c.tolist(), eel.theta, *force.tolist(), *torque.tolist()]
     is_finite = all(math.isfinite(value) for value in values)
     if not is_finite or math.dist(eel.x_c, x_before) > cfg.eel_length:
-        raise SystemExit("The run became unstable: reduce dt, or check rho and mu")
+        raise SystemExit("The run became unstable: reduce cfl, or check rho and mu")
 
 
 def warn_if_nearly_unstable(cfg, fluid):
     courant = fluid.compute_top_speed() * cfg.dt / cfg.h_p
-    limit = 1.92 * (cfg.mu / cfg.rho * cfg.dt / cfg.h_p**2) ** 0.25
+    diffusion = cfg.mu / cfg.rho * cfg.dt / cfg.h_p**2
+    if cfg.scheme == "quick":
+        limit = 0.79 + 1.45 * diffusion**0.5
+    else:
+        limit = 1.92 * diffusion**0.25
     if courant > 0.8 * limit:
         print_warning(
             f"sum|u| dt/h = {courant:.2f} is near the stability limit "
-            f"{limit:.2f}: reduce dt"
+            f"{limit:.2f}: reduce cfl"
         )

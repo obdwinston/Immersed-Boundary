@@ -5,6 +5,9 @@ import torch
 from solver.profiles import compute_curvature_amplitude, compute_half_thickness
 
 
+TIMES_PER_BEAT = 64
+
+
 class Eel:
     def __init__(self, cfg, device, dtype):
         self.cfg = cfg
@@ -63,9 +66,25 @@ class Eel:
         return self.place_points(self.compute_sections(t)) + self.z * self.k
 
     def compute_shape_rate(self, t):
-        eps = 0.25 * self.cfg.dt
+        return self.place_points(self.compute_section_rates(t, 0.25 * self.cfg.dt))
+
+    def compute_section_rates(self, t, eps):
         after, before = self.compute_sections(t + eps), self.compute_sections(t - eps)
-        return self.place_points((after - before) / (2 * eps))
+        return (after - before) / (2 * eps)
+
+    def compute_top_speed(self):
+        beat = 1 / abs(self.cfg.freq)
+        ramp = self.cfg.ramp_beats * beat
+        fractions = torch.arange(TIMES_PER_BEAT) / TIMES_PER_BEAT
+        times = torch.cat((ramp * fractions, ramp + beat * fractions)).tolist()
+        return max(self.compute_midline_speed(t, 1e-4 * beat) for t in times)
+
+    def compute_midline_speed(self, t, eps):
+        (m, _), (m_d, _) = self.compute_sections(t), self.compute_section_rates(t, eps)
+        spin = self.share @ (m[:, 0] * m_d[:, 1] - m[:, 1] * m_d[:, 0])
+        omega_d = spin / (self.share @ (m**2).sum(1))
+        u_d = m_d - omega_d * torch.stack((-m[:, 1], m[:, 0], 0 * m[:, 2]), dim=1)
+        return (u_d @ self.compute_rotation().T).abs().sum(1).max().item()
 
     def place_points(self, sections):
         m, across = sections.to(self.k.dtype).to(self.k.device)

@@ -3,6 +3,10 @@ import tomllib
 from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 
+import torch
+
+from solver.eel import Eel
+
 KINDS = {
     int: "a whole number",
     float: "a number",
@@ -39,7 +43,7 @@ class Config:
     ramp_beats: float
     steer_gain: float
 
-    dt: float
+    cfl: float
     n_beats: float
     checkpoint_every: float
 
@@ -69,6 +73,7 @@ class Config:
         )
         self.set_up_grid()
         self.check_values()
+        self.set_up_time_step()
         self.set_up_schedule()
         self.reynolds = self.rho * abs(self.freq) * self.eel_length**2 / self.mu
         self.paths = OutputPaths(self.out_dir)
@@ -82,8 +87,16 @@ class Config:
         self.h_p = self.h / self.ratio**self.levels
         self.dV = self.h_p**2 if self.nz == 1 else self.h_p**3
 
+    def set_up_time_step(self):
+        speed = Eel(self, "cpu", torch.float64).compute_top_speed()
+        steps_per_time = speed / (self.cfl * self.h_p)
+        if self.levels > 0:
+            viscous = (8 if self.nz == 1 else 12) * self.mu / self.rho / self.h_p**2
+            steps_per_time = max(steps_per_time, viscous)
+        self.steps_per_beat = max(2, math.ceil(steps_per_time / abs(self.freq)))
+        self.dt = 1 / (abs(self.freq) * self.steps_per_beat)
+
     def set_up_schedule(self):
-        self.steps_per_beat = round(1 / (abs(self.freq) * self.dt))
         self.n_steps = round(self.n_beats * self.steps_per_beat)
         self.start_step = round(self.output_start * self.steps_per_beat)
         self.steps_per_checkpoint = math.inf
@@ -112,17 +125,8 @@ class Config:
         require(self.lx > 0, "lx must be positive")
         require(self.kernel in (4, 6), "kernel must be 4 or 6")
         require(self.rho > 0 and self.mu > 0, "rho and mu must be positive")
-        diffusion = self.mu / self.rho * self.dt / self.h_p**2
-        require(
-            self.levels == 0 or diffusion <= 1 / (4 if self.nz == 1 else 6),
-            f"mu/rho*dt/h^2 = {diffusion:.2f} on the smallest cells must be at most "
-            "1/6 in 3D or 1/4 in 2D: reduce dt, levels or ratio",
-        )
         require(self.freq != 0, "freq must not be zero")
-        require(
-            0 < self.dt * abs(self.freq) <= 0.5,
-            "dt must be positive, and at most half a beat, 0.5/|freq|",
-        )
+        require(0 < self.cfl <= 1, "cfl must be positive, and at most 1")
         require(self.n_beats > 0, "n_beats must be positive")
         require(
             0 < self.eel_length < min(self.lx, self.ly),
