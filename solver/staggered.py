@@ -5,22 +5,44 @@ from solver.operators import merge_operations
 
 
 @merge_operations
-def add_momentum(u, v, dt_h, nu_dt_hh):
+def add_momentum(cfg, u, v, dt_h, nu_dt_hh):
     result = []
     for i, (u_i, v_i) in enumerate(zip(u, v)):
         flux, diffusion = 0, 0
         for j, v_j in enumerate(v):
+            before, after = find_previous(v_i, j), find_next(v_i, j)
+            carried_before, carried_after = 0.5 * (before + v_i), 0.5 * (v_i + after)
             if i == j:
-                middle = (0.5 * (v_i + find_next(v_i, i))) ** 2
-                flux = flux + middle - find_previous(middle, i)
+                carrier_before, carrier_after = carried_before, carried_after
             else:
-                edge = (
-                    0.25 * (v_i + find_previous(v_i, j)) * (v_j + find_previous(v_j, i))
-                )
-                flux = flux + find_next(edge, j) - edge
-            diffusion = diffusion + find_next(v_i, j) + find_previous(v_i, j) - 2 * v_i
+                carrier_before = 0.5 * (v_j + find_previous(v_j, i))
+                carrier_after = find_next(carrier_before, j)
+            if cfg.scheme == "quick":
+                row = find_previous(before, j), before, v_i, after, find_second(v_i, j)
+                bend_before = compute_upwind_bend(carrier_before, *row[:4])
+                bend_after = compute_upwind_bend(carrier_after, *row[1:])
+                carried_before = carried_before - bend_before / 8
+                carried_after = carried_after - bend_after / 8
+            flux = (
+                flux + carrier_after * carried_after - carrier_before * carried_before
+            )
+            diffusion = diffusion + after + before - 2 * v_i
         result.append(u_i - dt_h * flux + nu_dt_hh * diffusion)
     return result
+
+
+def compute_upwind_bend(carrier, a, b, c, d):
+    return torch.where(carrier > 0, a - 2 * b + c, b - 2 * c + d)
+
+
+def find_second(a, axis):
+    dim = 2 - axis
+    after = find_next(a, axis)
+    index = torch.arange(a.shape[dim], device=a.device)
+    is_inside = (index < a.shape[dim] - 2).view(
+        [-1 if k == dim else 1 for k in range(3)]
+    )
+    return torch.where(is_inside, find_next(after, axis), 2 * after - a)
 
 
 @merge_operations

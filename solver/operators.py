@@ -31,7 +31,14 @@ def add_advection(cfg, u, v, dt, half_nu_dt):
         for j, v_j in enumerate(v):
             v_i_after, v_i_before = neighbours[i][j]
             v_j_after, v_j_before = neighbours[j][j]
-            adv = adv + v_i_after * (v_j + v_j_after) - v_i_before * (v_j + v_j_before)
+            after, before = v_j + v_j_after, v_j + v_j_before
+            adv = adv + v_i_after * after - v_i_before * before
+            if cfg.scheme == "quick":
+                bend = v_i_after + v_i_before - 2 * v[i]
+                bend_after, bend_before = find_pair(cfg, bend, j, ODD_IN_Z[i])
+                upwind_after = torch.where(after > 0, bend, bend_after)
+                upwind_before = torch.where(before > 0, bend_before, bend)
+                adv = adv - (after * upwind_after - before * upwind_before) / 4
         total = u_i - dt / (4 * cfg.h) * adv
         if half_nu_dt:
             pairs = find_neighbours(cfg, u_i, ODD_IN_Z[i])
@@ -73,16 +80,17 @@ def compute_divergence(cfg, f):
 
 
 def compute_derivative(cfg, a, axis, odd=False):
-    after, before = find_neighbours(cfg, a, odd)[axis]
+    after, before = find_pair(cfg, a, axis, odd)
     return (after - before) / (2 * cfg.h)
 
 
 def find_neighbours(cfg, a, odd):
-    x = torch.roll(a, -1, 2), torch.roll(a, 1, 2)
-    y = torch.roll(a, -1, 1), torch.roll(a, 1, 1)
-    if cfg.symmetric:
+    return [find_pair(cfg, a, axis, odd) for axis in range(3)]
+
+
+def find_pair(cfg, a, axis, odd):
+    if axis == 2 and cfg.symmetric:
         sign = -1 if odd else 1
-        z = torch.cat((a[1:], sign * a[-2:-1])), torch.cat((sign * a[1:2], a[:-1]))
-    else:
-        z = torch.roll(a, -1, 0), torch.roll(a, 1, 0)
-    return x, y, z
+        after = torch.cat((a[1:], sign * a[-2:-1]))
+        return after, torch.cat((sign * a[1:2], a[:-1]))
+    return torch.roll(a, -1, 2 - axis), torch.roll(a, 1, 2 - axis)

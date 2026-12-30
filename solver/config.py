@@ -55,6 +55,7 @@ class Config:
     ratio: int = 2
     margin: float = 0.04
     gap: int = 4
+    scheme: str = "quick"
 
     def __post_init__(self):
         self.check_types()
@@ -63,6 +64,9 @@ class Config:
         require(2 <= self.ratio <= 4, "ratio must be from 2 to 4")
         require(0 <= self.margin <= 1, "margin must be from 0 to 1")
         require(self.gap >= 3, "gap must be at least 3")
+        require(
+            self.scheme in ("quick", "central"), 'scheme must be "quick" or "central"'
+        )
         self.set_up_grid()
         self.check_values()
         self.set_up_schedule()

@@ -86,13 +86,13 @@
   }
   input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgb(217 119 87 / .2); }
   input[type=range]:hover::-moz-range-thumb { box-shadow: 0 0 0 5px rgb(217 119 87 / .2); }
-  input[type=number], input[type=text] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; font: 13px var(--mono); text-align: right; appearance: textfield; }
+  input[type=number], input[type=text], select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; font: 13px var(--mono); text-align: right; appearance: textfield; }
   input::-webkit-inner-spin-button { appearance: none; }
   input[type=checkbox] { justify-self: end; width: 16px; height: 16px; margin: 0; }
   :focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
   @media (max-width: 560px) {
     body { padding: 0 12px 24px; }
-    input[type=number], input[type=text] { font-size: 16px; }
+    input[type=number], input[type=text], select { font-size: 16px; }
     label { grid-template: 30px auto auto / minmax(0, 1fr) 100px 64px; }
     label > span { grid-area: 1 / 1; }
     .value { grid-area: 1 / 2; }
@@ -129,6 +129,7 @@ const SLIDERS = {
   freq: [0.25, 3, 0.05], phase0: [0, 360, 5], ramp_beats: [0, 5, 0.25],
   steer_gain: [0, 10, 0.5], off_course: [-45, 45, 1], point: [0, 1, 0.01],
 };
+const CHOICES = { scheme: ["quick", "central"] };
 const ORDER = ["muscle", "body", "domain", "output", "run", "fluid"];
 const LOW = [106, 155, 204], MIDDLE = [163, 161, 152], HIGH = [217, 119, 87];
 const SECONDS_PER_TIME_UNIT = 1.5;
@@ -193,6 +194,11 @@ function addSetting(section, { name, value, hint }) {
   if (typeof value === "boolean") {
     const box = addElement(label, "input", { type: "checkbox", className: "value", checked: value });
     box.oninput = () => change(box.checked);
+  } else if (CHOICES[name]) {
+    const box = addElement(label, "select", { className: "value" });
+    for (const choice of CHOICES[name]) addElement(box, "option", { textContent: choice });
+    box.value = value;
+    box.oninput = () => change(box.value);
   } else if (typeof value === "string") {
     const box = addElement(label, "input", { type: "text", className: "value", value });
     box.oninput = () => change(box.value);

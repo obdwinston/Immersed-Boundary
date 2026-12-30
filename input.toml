@@ -8,6 +8,7 @@ ratio = 2                # ratio of cell sizes between neighbouring levels, 2 to
 margin = 0.04            # distance from the eel to the edge of the finest box, as a fraction of the eel length, raised to 8 of its cells if smaller [-]
 gap = 4                  # smallest distance between the edges of neighbouring boxes, at least 3, in cells of the larger one [grid cells]
 kernel = 4               # delta function width, 4 or 6 [grid cells]
+scheme = "quick"         # advection scheme, "quick" or "central" [-]
 symmetric = true         # solve half the domain, mirroring the flow about the mid-plane, requires 3D and an even nz [-]
 
 [fluid]

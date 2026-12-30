@@ -101,7 +101,10 @@ class RefinedFluid(Fluid):
         nu = self.cfg.mu / self.cfg.rho
         for box, u_s, v_b in zip(self.boxes, start, v):
             scales = dt / box.h, nu * dt / box.h**2
-            box.u = add_momentum(u_s, v_b, *map(self.field.new_tensor, scales))
+            dt_h, nu_dt_hh = map(self.field.new_tensor, scales)
+            box.u = add_momentum(self.cfg, u_s, v_b, dt_h, nu_dt_hh)
+            if box.mirrored:
+                box.fill_top(box.u[2], is_w=True)
         self.restrict_velocity()
 
     def restrict_velocity(self):

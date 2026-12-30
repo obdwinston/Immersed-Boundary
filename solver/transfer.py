@@ -35,19 +35,17 @@ class Transfer:
         return index + self.coarse.ghosts[dim]
 
     def find_edges(self, face_axis):
-        fine, whole, ends = self.fine, [], []
+        fine, edges = self.fine, []
+        whole = [slice(0, count) for count in fine.shape]
         for dim, (n, g) in enumerate(zip(fine.n, fine.ghosts)):
             if g == 0:
-                whole.append(slice(0, n))
                 continue
-            low, high = g - 1, n + g + is_face_along(dim, face_axis)
-            ends.append((dim, low))
-            if dim == 0 and fine.mirrored:
-                whole.append(slice(low, n + g))
-            else:
-                whole.append(slice(low, high + 1))
-                ends.append((dim, high))
-        return [(*whole[:dim], slice(k, k + 1), *whole[dim + 1 :]) for dim, k in ends]
+            ends = [slice(0, g)]
+            if not (dim == 0 and fine.mirrored):
+                high = n + g + is_face_along(dim, face_axis)
+                ends.append(slice(high, fine.shape[dim]))
+            edges += [(*whole[:dim], end, *whole[dim + 1 :]) for end in ends]
+        return edges
 
     def fill_velocity(self):
         for i, (u_c, u_f) in enumerate(zip(self.coarse.u, self.fine.u)):
