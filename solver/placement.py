@@ -8,6 +8,7 @@ from solver.eel import compute_direction
 
 MARGIN_CELLS = 8
 SAMPLES = 16
+SPARE = 1 / 64
 
 
 def compute_reach(cfg, t, eel):
@@ -33,7 +34,9 @@ def plan_boxes(cfg, low, high, old=()):
         middle = [round((a + b) / 2 / h) for a, b in zip(low, high)]
         half = [math.ceil((length / 2 + margin) / h) for length in size]
         if old:
-            half = map(max, half, old[level - 1].find_half_size())
+            spare = max(1, round(SPARE * cfg.eel_length / h))
+            now = old[level - 1].find_half_size()
+            half = [choose_half_size(k, k_old, spare) for k, k_old in zip(half, now)]
         half = list(map(min, half, room))
         first = [ratio * (m - k) for m, k in zip(middle, half)]
         n = [2 * ratio * k for k in half]
@@ -44,6 +47,10 @@ def plan_boxes(cfg, low, high, old=()):
         places.append((tuple(first), tuple(n)))
         room = [ratio * k - count_gap_cells(cfg) for k in half]
     return places
+
+
+def choose_half_size(needed, now, spare):
+    return now if needed <= now <= needed + 2 * spare else needed + spare
 
 
 def check_domain(cfg, size, has_turned):
