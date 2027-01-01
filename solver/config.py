@@ -60,7 +60,7 @@ class Config:
     levels: int = 0
     ratio: int = 2
     margin: float = 0.04
-    gap: int = 4
+    gap: int = 16
     scheme: str = "quick"
 
     def __post_init__(self):
