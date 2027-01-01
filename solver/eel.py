@@ -4,7 +4,7 @@ import torch
 
 from solver.profiles import compute_curvature_amplitude, compute_half_thickness
 
-
+STEER_LIMIT = 45
 TIMES_PER_BEAT = 64
 
 
@@ -53,6 +53,7 @@ class Eel:
         return kappa_s + compute_smooth_step(t_s) * (target - kappa_s)
 
     def steer_course(self, t, beta):
+        beta = max(-STEER_LIMIT, min(STEER_LIMIT, beta))
         target = self.cfg.steer_gain * math.radians(beta)
         self.steering = t, self.compute_steering(t), target
 

@@ -1,4 +1,4 @@
-GHOSTS = 2
+GHOSTS = 3
 
 
 class Box:
@@ -38,9 +38,10 @@ class Box:
             return
         top = self.n[0] + GHOSTS
         if is_w:
-            a[top], a[top + 1] = 0, -a[top - 1]
+            a[top] = 0
+            a[top + 1 :] = -a[top + 1 - GHOSTS : top].flip(0)
         else:
-            a[top], a[top + 1] = a[top - 1], a[top - 2]
+            a[top:] = a[top - GHOSTS : top].flip(0)
 
     def fill_periodic(self, a, is_w=False):
         for dim in range(1 if self.mirrored or self.n[0] == 1 else 0, 3):
@@ -48,10 +49,13 @@ class Box:
             a.narrow(dim, 0, GHOSTS).copy_(a.narrow(dim, n, GHOSTS))
             a.narrow(dim, n + GHOSTS, GHOSTS).copy_(a.narrow(dim, GHOSTS, GHOSTS))
         self.fill_top(a, is_w)
-        if self.mirrored and is_w:
-            a[2], a[1], a[0] = 0, -a[3], -a[4]
-        elif self.mirrored:
-            a[1], a[0] = a[2], a[3]
+        if not self.mirrored:
+            return
+        if is_w:
+            a[GHOSTS] = 0
+            a[:GHOSTS] = -a[GHOSTS + 1 : 2 * GHOSTS + 1].flip(0)
+        else:
+            a[:GHOSTS] = a[GHOSTS : 2 * GHOSTS].flip(0)
 
 
 def is_face_along(dim, face_axis):

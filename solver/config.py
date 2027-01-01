@@ -149,6 +149,10 @@ class Config:
         )
         require(self.ramp_beats >= 0, "ramp_beats must not be negative")
         require(self.steer_gain >= 0, "steer_gain must not be negative")
+        require(
+            self.freq > 0 or self.steer_gain == 0,
+            "steer_gain must be 0 when freq is negative",
+        )
         require(self.checkpoint_every >= 0, "checkpoint_every must not be negative")
         require(self.output_start >= 0, "output_start must not be negative")
         require(self.log_per_beat >= 0, "log_per_beat must not be negative")

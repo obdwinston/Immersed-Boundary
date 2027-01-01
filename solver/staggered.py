@@ -18,7 +18,13 @@ def add_momentum(cfg, u, v, dt_h, nu_dt_hh):
                 carrier_before = 0.5 * (v_j + find_previous(v_j, i))
                 carrier_after = find_next(carrier_before, j)
             if cfg.scheme == "quick":
-                row = find_previous(before, j), before, v_i, after, find_second(v_i, j)
+                row = (
+                    find_previous(before, j),
+                    before,
+                    v_i,
+                    after,
+                    find_next(after, j),
+                )
                 bend_before = compute_upwind_bend(carrier_before, *row[:4])
                 bend_after = compute_upwind_bend(carrier_after, *row[1:])
                 carried_before = carried_before - bend_before / 8
@@ -33,16 +39,6 @@ def add_momentum(cfg, u, v, dt_h, nu_dt_hh):
 
 def compute_upwind_bend(carrier, a, b, c, d):
     return torch.where(carrier > 0, a - 2 * b + c, b - 2 * c + d)
-
-
-def find_second(a, axis):
-    dim = 2 - axis
-    after = find_next(a, axis)
-    index = torch.arange(a.shape[dim], device=a.device)
-    is_inside = (index < a.shape[dim] - 2).view(
-        [-1 if k == dim else 1 for k in range(3)]
-    )
-    return torch.where(is_inside, find_next(after, axis), 2 * after - a)
 
 
 @merge_operations

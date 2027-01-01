@@ -134,6 +134,8 @@ def warn_if_nearly_unstable(cfg, fluid):
     diffusion = cfg.mu / cfg.rho * cfg.dt / cfg.h_p**2
     if cfg.scheme == "quick":
         limit = 0.79 + 1.45 * diffusion**0.5
+        if cfg.levels > 0:
+            limit = min(limit, 2 - (8 if cfg.nz == 1 else 12) * diffusion)
     else:
         limit = 1.92 * diffusion**0.25
     if courant > 0.8 * limit:
