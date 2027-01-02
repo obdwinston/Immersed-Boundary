@@ -122,6 +122,7 @@ class StaggeredStencil:
             elif is_w:
                 wz = torch.where(past, -wz, wz)
         index = (iz[:, None, None] * ny + iy[:, None]) * nx + ix + start
+        index = index.clamp(max=len(self.level.phi) - 1)
         return index, wz[:, None, None] * wy[:, None] * wx
 
     def interpolate_velocity(self):

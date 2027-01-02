@@ -148,8 +148,6 @@ def replace_value(text, name, value):
 
 
 def compute_preview(cfg, off_course):
-    if max(cfg.width, cfg.height) > cfg.eel_length:
-        raise SystemExit("width and height must be at most eel_length for the preview")
     coarse = copy(cfg)
     coarse.h_p = cfg.eel_length / PREVIEW_SECTIONS
     eel = Eel(coarse, "cpu", torch.float64)

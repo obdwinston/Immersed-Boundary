@@ -1,7 +1,7 @@
 import math
 import tomllib
 from copy import copy
-from dataclasses import MISSING, dataclass, fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 import torch
@@ -23,7 +23,12 @@ class Config:
     ny: int
     nz: int
     lx: float
+    levels: int
+    ratio: int
+    margin: float
+    gap: int
     kernel: int
+    scheme: str
     symmetric: bool
 
     rho: float
@@ -56,12 +61,6 @@ class Config:
     save_velocity: bool
     save_pressure: bool
     log_per_beat: int
-
-    levels: int = 0
-    ratio: int = 2
-    margin: float = 0.04
-    gap: int = 16
-    scheme: str = "quick"
 
     def __post_init__(self):
         self.check_types()
@@ -141,6 +140,10 @@ class Config:
             "eel_length must be at least the size of the smallest cell",
         )
         require(self.width >= 0, "width must not be negative")
+        require(
+            max(self.width, self.height) <= self.eel_length,
+            "width and height must be at most eel_length",
+        )
         require(self.nz > 1 or self.height == 0, "a 2D run needs height = 0")
         require(0 <= self.height < lz, "height must be in [0, lz), lz = nz*lx/nx")
         require(
@@ -154,7 +157,10 @@ class Config:
             "steer_gain must be 0 when freq is negative",
         )
         require(self.checkpoint_every >= 0, "checkpoint_every must not be negative")
-        require(self.output_start >= 0, "output_start must not be negative")
+        require(
+            0 <= self.output_start <= self.n_beats,
+            "output_start must not be negative, and at most n_beats",
+        )
         require(self.log_per_beat >= 0, "log_per_beat must not be negative")
         require(self.frames_per_beat >= 1, "frames_per_beat must be at least 1")
 
@@ -180,8 +186,7 @@ def read_config(path):
     for name, value in groups.items():
         given.update(value if isinstance(value, dict) else {name: value})
     names = {field.name for field in fields(Config)}
-    needed = {field.name for field in fields(Config) if field.default is MISSING}
-    unknown, missing = given.keys() - names, needed - given.keys()
+    unknown, missing = given.keys() - names, names - given.keys()
     require(not unknown, join_names(unknown, "is not a setting"))
     require(not missing, join_names(missing, "is missing"))
     return Config(**given)

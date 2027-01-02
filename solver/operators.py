@@ -8,7 +8,7 @@ ODD_IN_Z = (False, False, True)
 def merge_operations(function):
     @cache
     def compile_function():
-        return torch.compile(function)
+        return torch.compile(function, dynamic=True)
 
     @wraps(function)
     def run_function(*args):

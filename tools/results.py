@@ -113,7 +113,7 @@ class Results:
 def read_settings(path):
     if not path.exists():
         raise SystemExit(f"There is no run in {path.parent}/")
-    return SimpleNamespace(**{"levels": 0, "ratio": 2, **json.loads(path.read_text())})
+    return SimpleNamespace(**json.loads(path.read_text()))
 
 
 def list_boxes(frame):
