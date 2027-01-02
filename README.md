@@ -29,7 +29,7 @@ caffeinate -i .venv/bin/python main.py
 | [`solver/group.py`](solver/group.py)           | Grouping of marked cells into boxes                            |
 | [`solver/level.py`](solver/level.py)           | All boxes of one level, and the exchange between them          |
 | [`solver/box.py`](solver/box.py)               | One grid, either the base grid or a box                        |
-| [`solver/transfer.py`](solver/transfer.py)     | Exchange between two neighbouring grids                        |
+| [`solver/transfer.py`](solver/transfer.py)     | Copying, mirroring, interpolation and averaging between grids  |
 | [`solver/staggered.py`](solver/staggered.py)   | Operations on one grid                                         |
 | [`solver/poisson.py`](solver/poisson.py)       | Pressure solve on one grid                                     |
 | [`solver/operators.py`](solver/operators.py)   | Grid operations, each merged into one pass on a GPU            |
@@ -54,6 +54,8 @@ For additional details, see [Mesh Refinement](docs/refinement.png), [Deformation
 ![Algorithm](docs/algorithm.png)
 
 ## Verification
+
+This comparison uses the body shape and movement of Kern and Koumoutsakos (2006), and one box on each level.
 
 ![Wake](docs/wake.gif)
 
