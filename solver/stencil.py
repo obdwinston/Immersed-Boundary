@@ -4,6 +4,8 @@ import torch
 
 from solver.operators import ODD_IN_Z
 
+GROUP = 2**18
+
 
 class Stencil:
     def __init__(self, cfg, fluid, x_c, r):
@@ -78,55 +80,79 @@ KERNELS = {4: compute_four_point_kernel, 6: compute_six_point_kernel}
 
 
 class StaggeredStencil:
-    def __init__(self, cfg, box, x_c, r):
-        self.box = box
-        centre = x_c / box.h - x_c.new_tensor(box.first[::-1])
-        self.x = (r / box.h + centre.to(r.dtype).to(r.device)).T.flip(0)
+    def __init__(self, cfg, level, x_c, r):
+        self.level, self.r = level, r
+        self.boxes = level.boxes
+        owner = find_owners(self.boxes, x_c, r)
+        firsts = torch.tensor([box.first for box in self.boxes]).double()
+        shifts = (x_c.flip(0) / self.boxes[0].h - firsts).to(r)
+        self.x = (r.flip(1) / self.boxes[0].h + shifts[owner]).T
+        rows = [
+            (box.start, *box.shape[1:], (box.top or 0) + box.ghosts[0])
+            for box in self.boxes
+        ]
+        table = torch.tensor(rows, device=r.device)
+        self.table = table[owner].T
+        self.groups = [slice(k, k + GROUP) for k in range(0, len(r), GROUP)]
         self.reach = cfg.kernel // 2
         self.kernel = KERNELS[cfg.kernel]
-        tables = [
-            [self.find_slots(dim, is_face) for is_face in (False, True)]
-            for dim in range(3)
-        ]
-        self.parts = [self.build_part(tables, i) for i in range(len(box.u))]
 
-    def find_slots(self, dim, is_face):
-        if self.box.n[dim] == 1:
-            weights = torch.ones_like(self.x[:1])
+    def find_slots(self, x, dim, is_face):
+        if self.boxes[0].n[dim] == 1:
+            weights = torch.ones_like(x[:1])
             return weights.long() * 0, weights
-        x = self.x[dim] - (0 if is_face else 0.5)
+        x = x[dim] - (0 if is_face else 0.5)
         cell = torch.floor(x)
         offsets = torch.arange(1 - self.reach, 1 + self.reach, device=x.device)
-        slots = cell.long() + offsets[:, None] + self.box.ghosts[dim]
+        slots = cell.long() + offsets[:, None] + self.boxes[0].ghosts[dim]
         return slots, self.kernel(x - cell)
 
-    def build_part(self, tables, component):
+    def find_part(self, group, component, is_stored=False):
+        x, (start, ny, nx, top) = self.x[:, group], self.table[:, group]
         (iz, wz), (iy, wy), (ix, wx) = (
-            tables[dim][dim == 2 - component] for dim in range(3)
+            self.find_slots(x, dim, dim == 2 - component) for dim in range(3)
         )
-        stored = torch.ones_like(wz)
-        sign = 1
-        if self.box.mirrored:
-            is_w = component == 2
-            top = self.box.n[0] + self.box.ghosts[0] + is_w
+        if self.boxes[0].top is not None:
+            is_w = int(component == 2)
+            top = top + is_w
             past = iz >= top
             iz = torch.where(past, 2 * top - 1 - is_w - iz, iz)
-            stored = stored.masked_fill(past, 0)
-            sign = 2 * stored - 1 if is_w else 1
-        _, ny, nx = self.box.shape
-        index = (iz[:, None, None] * ny + iy[:, None]) * nx + ix
-        plane = wy[:, None] * wx
-        weights = (wz * sign)[:, None, None] * plane
-        return index, weights, (wz * stored)[:, None, None] * plane
+            if is_stored:
+                wz = wz.masked_fill(past, 0)
+            elif is_w:
+                wz = torch.where(past, -wz, wz)
+        index = (iz[:, None, None] * ny + iy[:, None]) * nx + ix + start
+        return index, wz[:, None, None] * wy[:, None] * wx
 
     def interpolate_velocity(self):
-        u_p = torch.zeros_like(self.x)
-        for i, (field, (index, weights, _)) in enumerate(zip(self.box.u, self.parts)):
-            u_p[i] = (weights * field.take(index)).sum((0, 1, 2))
-        return u_p.T
+        u_p = torch.zeros_like(self.r)
+        for i, field in enumerate(self.level.u):
+            for group in self.groups:
+                index, weights = self.find_part(group, i)
+                u_p[group, i] = (weights * field.take(index)).sum((0, 1, 2))
+        return u_p
 
     def spread_forces(self, f_p):
-        f = [self.box.make_field() for _ in self.box.u]
-        for field, (index, _, weights), f_i in zip(f, self.parts, f_p.T):
-            field.put_(index, weights * f_i, accumulate=True)
+        f = [torch.zeros_like(u_i) for u_i in self.level.u]
+        for i, (field, copies) in enumerate(zip(f, self.level.copies)):
+            for group in self.groups:
+                index, weights = self.find_part(group, i, is_stored=True)
+                field.put_(index, weights * f_p[group, i], accumulate=True)
+            copies.add_back(field)
         return f
+
+
+def find_owners(boxes, x_c, r):
+    first = torch.tensor(boxes[0].first).double()
+    x = r.flip(1) / boxes[0].h + (x_c.flip(0) / boxes[0].h - first).to(r)
+    if boxes[0].top is not None:
+        top = boxes[0].top
+        x[:, 0] = torch.minimum(x[:, 0], 2 * top - x[:, 0]).clamp(max=top - 0.5)
+    if boxes[0].n[0] == 1:
+        x[:, 0] = 0
+    owner = torch.zeros(len(r), dtype=torch.long, device=r.device)
+    for k, box in enumerate(boxes):
+        low = x.new_tensor([a - b for a, b in zip(box.first, boxes[0].first)])
+        inside = (x >= low) & (x < low + x.new_tensor(box.n))
+        owner = torch.where(inside.all(1), k, owner)
+    return owner

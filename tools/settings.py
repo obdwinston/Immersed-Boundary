@@ -8,6 +8,7 @@ import webbrowser
 from copy import copy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from statistics import fmean
 
 import torch
 
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from solver.config import Config, read_config
 from solver.eel import Eel
 from solver.output import print_values
-from solver.placement import compute_reach, plan_boxes
+from solver.placement import plan_first_beat
 from solver.profiles import compute_curvature_amplitude, compute_half_thickness
 from solver.simulation import compute_frame_number
 
@@ -182,8 +183,9 @@ def round_values(values):
 def compute_facts(cfg, eel):
     fields = cfg.save_vorticity * (1 if cfg.nz == 1 else 2)
     fields += cfg.save_pressure + 3 * cfg.save_velocity
-    boxes = plan_boxes(cfg, *compute_reach(cfg, 0, eel)) if cfg.levels > 0 else []
-    cells = cfg.nx * cfg.ny * cfg.planes + sum(math.prod(n) for _, n in boxes)
+    cells = cfg.nx * cfg.ny * cfg.planes
+    if cfg.levels > 0:
+        cells += fmean(count_cells(levels) for levels in plan_first_beat(cfg, eel))
     frames = max(0, compute_frame_number(cfg, cfg.n_steps) + 1)
     size = 4 * fields * cells * frames / 1e9
     return {
@@ -193,6 +195,10 @@ def compute_facts(cfg, eel):
         "Cells across the eel": f"{cfg.width / cfg.h_p:.0f}",
         "Disk space": f"{size:,.1f} GB",
     }
+
+
+def count_cells(levels):
+    return sum(math.prod(n) for places in levels for n, *_ in places)
 
 
 if __name__ == "__main__":

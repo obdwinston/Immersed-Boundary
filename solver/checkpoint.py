@@ -26,11 +26,11 @@ def read_checkpoint(cfg, fluid, eel):
         raise SystemExit(f"Cannot restart: there is no {path}")
     contents = torch.load(path, map_location="cpu")
     now = {**asdict(cfg), "dt": cfg.dt}
-    saved = {"levels": 0, "ratio": 2, "scheme": "central", **contents["settings"]}
+    saved = contents["settings"]
     changed = [
         name
-        for name, value in saved.items()
-        if name not in MAY_CHANGE and value != now[name]
+        for name, value in now.items()
+        if name not in MAY_CHANGE and value != saved.get(name)
     ]
     if changed:
         raise SystemExit(
@@ -38,5 +38,5 @@ def read_checkpoint(cfg, fluid, eel):
         )
     fluid.restore_state(contents)
     eel.x_c, eel.theta = contents["x_c"].to(eel.x_c), contents["theta"]
-    eel.steering = contents.get("steering", eel.steering)
+    eel.steering = contents["steering"]
     return SimpleNamespace(**contents["state"])

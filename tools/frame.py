@@ -199,14 +199,18 @@ class Frame:
             self.trail.set_data(*self.head_path[: i + 1].T)
 
     def draw_boxes(self, i, corner):
-        shift = np.append(corner, 0)
+        shift, middle = np.append(corner, 0), self.results.cfg.nz // 2 * self.results.h
         for level, outline in enumerate(self.outlines, start=1):
-            low, high = self.results.find_box_edges(i, level)
-            corners = np.array((low - shift, high - shift))
-            rectangle = compute_rectangle(corners[:, :2])
-            outline.set_segments([rectangle + copy for copy in self.copies])
+            boxes = self.results.find_box_corners(i, level) - shift
+            rectangles = [
+                compute_rectangle(corners[:, :2])
+                for corners in boxes
+                if corners[0, 2] <= middle <= corners[1, 2]
+            ]
+            outline.set_segments([r + copy for r in rectangles for copy in self.copies])
             if self.edges:
-                self.edges[level - 1].set_segments(compute_cuboid_edges(corners))
+                edges = [edge for box in boxes for edge in compute_cuboid_edges(box)]
+                self.edges[level - 1].set_segments(edges)
 
     def draw_title(self, i):
         cfg = self.results.cfg

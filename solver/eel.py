@@ -103,11 +103,9 @@ class Eel:
         m, _ = self.compute_sections(t)
         return self.x_c + m @ self.compute_rotation().T
 
-    def compute_extent(self, times):
-        x = torch.cat([self.compute_midline(t) for t in times])
-        width, height = self.cfg.width, self.cfg.height
-        half_size = x.new_tensor([width, width, height]) / 2
-        return x.amin(0) - half_size, x.amax(0) + half_size
+    def compute_points(self, t):
+        r = self.compute_shape(t)
+        return r @ self.compute_rotation().T.to(r) + self.x_c.to(r)
 
 
 def compute_smooth_step(fraction):

@@ -63,6 +63,7 @@ def subtract_ghosts(box, rhs):
         for row, ghost in ends:
             index = [*inside[:dim], ghost, *inside[dim + 1 :]]
             rhs.select(dim, row).sub_(box.phi[tuple(index)] / box.h**2)
+    return rhs
 
 
 def average_neighbours(a, ghosts, face_axis=None):
@@ -74,13 +75,13 @@ def average_neighbours(a, ghosts, face_axis=None):
 
 def compute_node_vorticity(box):
     gradient = compute_node_gradient(box)
-    return find_inner_nodes(box, gradient[1][0] - gradient[0][1])
+    return box.find_nodes(gradient[1][0] - gradient[0][1])
 
 
 def compute_node_q(box):
     gradient = compute_node_gradient(box)
     total = sum(gradient[i][j] * gradient[j][i] for i in range(3) for j in range(3))
-    return find_inner_nodes(box, -0.5 * total)
+    return box.find_nodes(-0.5 * total)
 
 
 def compute_node_gradient(box):
@@ -92,19 +93,6 @@ def compute_node_gradient(box):
         ]
         for u_i in u
     ]
-
-
-def find_inner_nodes(box, a):
-    edge = box.ratio
-    slots = []
-    for dim, (n, g) in enumerate(zip(box.n, box.ghosts)):
-        if g == 0:
-            slots.append(slice(None))
-        elif dim == 0 and box.mirrored:
-            slots.append(slice(g + edge, g + n + 1))
-        else:
-            slots.append(slice(g + edge, g + n + 1 - edge))
-    return a[tuple(slots)]
 
 
 def find_next(a, axis):

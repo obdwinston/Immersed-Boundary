@@ -26,6 +26,8 @@ caffeinate -i .venv/bin/python main.py
 | [`solver/fluid.py`](solver/fluid.py)           | Advection, viscosity and pressure of the fluid                 |
 | [`solver/refined.py`](solver/refined.py)       | Fluid on the base grid and the refined boxes around the eel    |
 | [`solver/placement.py`](solver/placement.py)   | Size and position of the boxes                                 |
+| [`solver/group.py`](solver/group.py)           | Grouping of marked cells into boxes                            |
+| [`solver/level.py`](solver/level.py)           | All boxes of one level, and the exchange between them          |
 | [`solver/box.py`](solver/box.py)               | One grid, either the base grid or a box                        |
 | [`solver/transfer.py`](solver/transfer.py)     | Exchange between two neighbouring grids                        |
 | [`solver/staggered.py`](solver/staggered.py)   | Operations on one grid                                         |

@@ -101,7 +101,7 @@ class Fluid:
             for j in range(3)
         )
 
-    def find_box_slots(self):
+    def list_boxes(self):
         return []
 
     def compute_box_vorticity(self):

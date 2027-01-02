@@ -67,13 +67,15 @@ def save_frame(cfg, number, t, fluid, eel, force, torque):
         "torque": torque,
     }
     arrays = {name: vector.cpu().numpy() for name, vector in vectors.items()}
-    arrays["boxes"] = np.array(fluid.find_box_slots(), dtype=int)
+    levels, firsts, sizes = zip(*fluid.list_boxes()) if cfg.levels else ((), (), ())
+    arrays["box_levels"] = np.array(levels, dtype=int)
+    arrays["boxes"] = np.array(list(zip(firsts, sizes)), dtype=int)
     np.savez(cfg.paths.frames / f"eel_{number:05d}.npz", t=t, **arrays)
 
 
 def save_box_fields(cfg, number, name, fields):
-    for level, field in enumerate(fields, start=1):
-        save_field(cfg, number, f"{name}_{level}", field)
+    for k, field in enumerate(fields, start=1):
+        save_field(cfg, number, f"{name}_{k}", field)
 
 
 def save_field(cfg, number, name, field):

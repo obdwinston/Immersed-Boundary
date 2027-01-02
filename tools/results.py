@@ -25,20 +25,19 @@ class Results:
         self.t = np.array([frame["t"] for frame in eel])
         self.midline = np.array([frame["midline"][:, :2] for frame in eel])
         self.x_c = np.array([frame["x_c"][:2] for frame in eel])
-        self.boxes = [frame["boxes"] if cfg.levels else [] for frame in eel]
+        self.boxes = [list_boxes(frame) for frame in eel]
         self.distance = self.compute_distance(paths.beats)
 
         self.field = field
-        self.volumes = {}
         if field != "none":
-            self.read_volumes(field)
+            self.check_field(field)
         self.has_vortices = cfg.nz > 1 and cfg.save_vorticity
         if self.has_vortices:
             self.vortex_level = find_vortex_level(cfg)
             self.nz_v = cfg.nz * cfg.ratio**self.vortex_level
             self.h_v = self.h / cfg.ratio**self.vortex_level
-            self.read_volumes("q")
-            self.read_volumes("vorticity")
+            self.check_field("q")
+            self.check_field("vorticity")
 
     def __len__(self):
         return len(self.numbers)
@@ -54,19 +53,21 @@ class Results:
         volume = cfg.nx * cfg.ny * cfg.nz * cfg.ratio ** (3 * find_vortex_level(cfg))
         return volume + cfg.nx * cfg.ny * cfg.ratio ** (2 * cfg.levels)
 
-    def read_volumes(self, name):
+    def check_field(self, name):
         if not (self.frames / f"{name}_{self.numbers[0]}.npy").exists():
             raise SystemExit(
                 f"This run did not save the {name}: "
                 f"set save_{name} = true, or use --field none"
             )
-        self.volumes[name] = [
-            [
-                np.load(self.frames / f"{part}_{number}.npy", mmap_mode="r")
-                for number in self.numbers
-            ]
-            for part in [name, *(f"{name}_{k + 1}" for k in range(self.cfg.levels))]
-            if (self.frames / f"{part}_{self.numbers[0]}.npy").exists()
+
+    def read_volume(self, name, i):
+        return np.load(self.frames / f"{name}_{self.numbers[i]}.npy", mmap_mode="r")
+
+    def read_boxes(self, name, i, level):
+        return [
+            (first, n, self.read_volume(f"{name}_{k}", i))
+            for k, (level_k, first, n) in enumerate(self.boxes[i], start=1)
+            if level_k == level
         ]
 
     def compute_background_slice(self, i):
@@ -75,49 +76,49 @@ class Results:
         return self.compute_slice(self.field, i)
 
     def compute_slice(self, name, i, prepare=np.asarray):
-        coarse, *fine = (volumes[i] for volumes in self.volumes[name])
         middle, ratio = self.cfg.nz // 2, self.cfg.ratio
-        field = prepare(coarse[middle])[None]
+        field = prepare(self.read_volume(name, i)[middle])[None]
         for level in range(1, self.cfg.levels + 1):
             field = increase_resolution(field, ratio, axes=(1, 2))
-            if level <= len(fine):
-                first, _ = self.boxes[i][level - 1]
-                plane = self.find_middle_plane(level, first[0])
-                part = fine[level - 1][plane : plane + 1]
-                insert_box(field, part, (0, *(first[1:] + ratio)))
+            for first, n, part in self.read_boxes(name, i, level):
+                plane = middle * ratio**level - first[0]
+                if 0 <= plane <= n[0]:
+                    insert_box(field, part[plane : plane + 1], (0, *first[1:]))
         return field[0]
 
-    def find_middle_plane(self, level, first):
-        ratio = self.cfg.ratio
-        if self.cfg.nz == 1:
-            return 0
-        return self.cfg.nz // 2 * ratio**level - first - ratio
-
     def compute_volume(self, name, i):
-        coarse, *fine = (volumes[i] for volumes in self.volumes[name])
-        field, ratio = np.asarray(coarse), self.cfg.ratio
+        field, ratio = np.asarray(self.read_volume(name, i)), self.cfg.ratio
         for level in range(1, self.vortex_level + 1):
             field = increase_resolution(field, ratio, axes=(1, 2))
             field = increase_resolution(
                 field, ratio, axes=(0,), wrap=not self.cfg.symmetric
             )
-            first, _ = self.boxes[i][level - 1]
-            insert_box(field, fine[level - 1], first + ratio)
+            for first, _, part in self.read_boxes(name, i, level):
+                insert_box(field, part, first)
         return field
 
-    def find_box_edges(self, i, level):
-        first, n = self.boxes[i][level - 1]
-        h = self.h / self.cfg.ratio**level
-        low, high = first[::-1] * h, (first + n)[::-1] * h
-        if self.cfg.symmetric:
-            high[2] = self.box[2] - low[2]
-        return low, high
+    def find_box_corners(self, i, level):
+        places = [place for level_k, *place in self.boxes[i] if level_k == level]
+        corners = np.array([(first, first + n) for first, n in places])[..., ::-1]
+        corners = corners * self.h / self.cfg.ratio**level
+        if not self.cfg.symmetric:
+            return corners
+        mirrored = corners.copy()
+        mirrored[..., 2] = self.box[2] - corners[:, ::-1, 2]
+        is_joined = np.isclose(corners[:, 1, 2], mirrored[:, 0, 2])
+        corners[is_joined, 1] = mirrored[is_joined, 1]
+        return np.concatenate((corners, mirrored[~is_joined]))
 
 
 def read_settings(path):
     if not path.exists():
         raise SystemExit(f"There is no run in {path.parent}/")
     return SimpleNamespace(**{"levels": 0, "ratio": 2, **json.loads(path.read_text())})
+
+
+def list_boxes(frame):
+    places = zip(frame["box_levels"], frame["boxes"])
+    return [(level, first, n) for level, (first, n) in places]
 
 
 def find_vortex_level(cfg):

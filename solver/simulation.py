@@ -16,7 +16,7 @@ from solver.output import (
     save_settings,
     set_up_output,
 )
-from solver.placement import describe_free_turn, find_turn_limit
+from solver.placement import describe_free_turn, find_turn_limit, plan_first_beat
 from solver.refined import RefinedFluid
 from solver.timestep import advance_step
 
@@ -28,6 +28,8 @@ def run_simulation(cfg, device, precision, restart=False):
     kind = RefinedFluid if cfg.levels > 0 else Fluid
     dtype = torch.float32 if precision == 32 else torch.float64
     fluid, eel = kind(cfg, device, dtype), Eel(cfg, device, dtype)
+    if cfg.levels > 0:
+        plan_first_beat(cfg, eel)
     fluid.follow_eel(0, eel)
     print_summary(cfg, device, precision, eel)
     if cfg.levels > 0 and not cfg.tethered:

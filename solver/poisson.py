@@ -23,7 +23,6 @@ class PeriodicPoisson:
 class BoxPoisson:
     def __init__(self, box):
         nz, ny, nx = box.n
-        self.n = box.n
         low = "mirror" if nz == 1 else "fixed"
         high = "mirror" if box.mirrored or nz == 1 else "fixed"
         self.z, k_z = compute_modes(nz, box.h, low, high, box.field)
